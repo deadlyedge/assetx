@@ -1,6 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://example.local/schemas/assetx-jsonl-v0.json",
+  "$comment": "whitepaper v0.6, schema_ver 1.4: four record types (folder/asset/rel/del). The v0.5 set record is deprecated; such lines fall into the unknown-type branch and are preserved as-is.",
   "title": "AssetX JSONL line v0",
   "type": "object",
   "required": [
@@ -172,45 +173,36 @@
       ]
     },
     {
+      "type": "object",
       "properties": {
         "t": {
           "const": "del"
         },
-        "hash": {
+        "target": {
+          "enum": [
+            "folder",
+            "asset",
+            "rel"
+          ]
+        },
+        "key": {
           "type": "string",
-          "pattern": "^blake3:[0-9a-f]{64}$"
-        },
-        "name": {
-          "type": "string"
-        },
-        "rel": {
-          "type": "object"
+          "minLength": 1
         },
         "rev": {
           "type": "integer",
           "minimum": 0
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
         }
       },
       "required": [
         "t",
+        "target",
+        "key",
         "rev"
-      ],
-      "anyOf": [
-        {
-          "required": [
-            "hash"
-          ]
-        },
-        {
-          "required": [
-            "name"
-          ]
-        },
-        {
-          "required": [
-            "rel"
-          ]
-        }
       ]
     },
     {

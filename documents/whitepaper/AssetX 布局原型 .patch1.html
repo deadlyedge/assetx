@@ -636,10 +636,10 @@
     const mk = (id, name, kind, g, sum) => ({ id, name, kind, sum, ids: new Set(A.filter(a => g < 0 || a.g == g).map(a => a.id)) });
     const SETS = [
       mk("all", "全部资产", "全部", -1, "库中的全部资产。选择左侧某个资产集可查看它的简介与内容。"),
-      mk("cx", "2026年10月川西秋色", "目录", 0, "国庆期间在鱼子西、新都桥拍摄的秋色与雪山。以日照金山、高原草甸和藏寨为主，RAW 原片与导出的 JPG 放在一起。挑片标准是构图完整、高光不过曝；三星以上的进入后期。简介来自目录的 .assetx.jsonl 记录。"),
-      mk("ar", "滨江文化中心渲染", "目录", 1, "滨江文化中心方案阶段的立面与鸟瞰渲染，包含 Blender 工程、EXR 通道图和给甲方的 PNG 预览。当前版本以暖灰石材立面为准，玻璃幕墙方案保留作对比。"),
-      mk("ty", "字体与矢量素材", "收藏", 2, "跨项目复用的字体、图标和纹理。商用前先核对每个字体的授权范围，未确认授权的保持一星。"),
-      mk("po", "展览海报定稿", "收藏", 3, "秋季展览的主视觉与延展尺寸。PSD 为源文件，PNG 与 JPG 是导出版本，印刷稿需另行转 CMYK。")
+      mk("cx", "2026年10月川西秋色", "文件夹", 0, "国庆期间在鱼子西、新都桥拍摄的秋色与雪山。以日照金山、高原草甸和藏寨为主，RAW 原片与导出的 JPG 放在一起。挑片标准是构图完整、高光不过曝；三星以上的进入后期。简介来自目录的 .assetx.jsonl 记录。"),
+      mk("ar", "滨江文化中心渲染", "文件夹", 1, "滨江文化中心方案阶段的立面与鸟瞰渲染，包含 Blender 工程、EXR 通道图和给甲方的 PNG 预览。当前版本以暖灰石材立面为准，玻璃幕墙方案保留作对比。"),
+      mk("ty", "字体与矢量素材", "文件夹", 2, "长期复用的字体、图标与纹理素材。商用前先核对每个字体的授权范围，未确认授权的保持一星。"),
+      mk("po", "展览海报定稿", "文件夹", 3, "秋季展览的主视觉与延展尺寸。PSD 为源文件，PNG 与 JPG 是导出版本，印刷稿需另行转 CMYK。")
     ];
     const setOf = id => SETS.find(s => s.id == id) || SETS[0];
     const st = { sel: 0, sets: ["cx"], min: 0, q: "", edit: null, ren: null, del: null };
@@ -648,11 +648,11 @@
     const thumb = a => `linear-gradient(150deg,hsl(${a.h} 45% 55%),hsl(${(a.h + 50) % 360} 40% 25%))`;
     const row = (k, v) => `<div class="row"><span>${k}</span><span>${v}</span></div>`;
     const stars = n => "★".repeat(n) + "☆".repeat(5 - n);
-    const tile = (a, sq) => `<div class="it ${a.id == st.sel ? 'on' : ''}" data-sel="${a.id}" draggable="true" title="${a.name}"><div class="th" style="background:${thumb(a)};aspect-ratio:${sq ? 1 : a.k}"></div><div class="nm">${a.name}</div></div>`;
+    const tile = (a, sq) => `<div class="it ${a.id == st.sel ? 'on' : ''}" data-sel="${a.id}" title="${a.name}"><div class="th" style="background:${thumb(a)};aspect-ratio:${sq ? 1 : a.k}"></div><div class="nm">${a.name}</div></div>`;
     function gridView(area) {
       const set = setOf(area.set), items = list(set), W = (full ? ws.clientWidth : px(area).w) - 22;
       const sum = `<div class="sum"><h3><span>${esc(set.name)} <span class="lk">${set.kind} · ${items.length} 项</span></span>${set.id == "all" || st.edit == set.id ? "" : `<button class="lk" data-edit="${set.id}">编辑简介</button>`}</h3>${st.edit == set.id ? `<textarea data-sum="${set.id}">${esc(set.sum)}</textarea><button class="lk" data-done="1">完成</button>` : `<p>${esc(set.sum) || "暂无简介"}</p>`}</div>`;
-      if (!items.length) return sum + '<span class="mu">没有资产。可把其他网格里的资产拖到收藏类资产集上。</span>';
+      if (!items.length) return sum + '<span class="mu">这个资产集里没有资产。</span>';
       if (area.mode == "sq") return sum + `<div class="grid sq">${items.map(a => tile(a, true)).join("")}</div>`;
       const n = Math.max(1, Math.floor((W + 6) / 156)), cols = Array.from({ length: n }, () => ({ h: 0, x: "" }));
       for (const a of items) { const c = cols.reduce((m, c) => c.h < m.h ? c : m); c.h += 1 / a.k; c.x += tile(a) }
@@ -662,8 +662,8 @@
       return SETS.map(s => {
         const on = st.sets.includes(s.id);
         const name = st.ren == s.id ? `<input data-name="${s.id}" value="${esc(s.name)}">` : `<div class="t"><span>${esc(s.name)}</span><span class="mu">${s.ids.size}</span></div>`;
-        return `<div class="set ${on ? 'on' : ''}" data-set="${s.id}">${name}${on ? `<div class="d">${esc(s.sum) || "暂无简介"}</div>` : ""}${on && s.id != "all" ? `<div><button class="lk" data-ren="${s.id}">重命名</button>${s.kind == "收藏" ? `<button class="lk" data-del="${s.id}">${st.del == s.id ? "确认删除" : "删除"}</button>` : ""}</div>` : ""}</div>`
-      }).join("") + '<button class="lk" data-new="1">＋ 新建资产集</button><div class="mu" style="font-size:12px;padding:4px">删除资产集不会删除文件</div>';
+        return `<div class="set ${on ? 'on' : ''}" data-set="${s.id}">${name}${on ? `<div class="d">${esc(s.sum) || "暂无简介"}</div>` : ""}${on && s.id != "all" ? `<div><button class="lk" data-ren="${s.id}">重命名</button><button class="lk" data-del="${s.id}">${st.del == s.id ? "确认删除" : "删除"}</button></div>` : ""}</div>`
+      }).join("") + '<div class="mu" style="font-size:12px;padding:4px">资产集即文件夹：重命名只改显示名，删除只移出资产库</div>';
     }
     const PL = {
       grid: ["资产网格", gridView],
@@ -807,7 +807,6 @@
       else if (q('done')) st.edit = null;
       else if (q('ren')) st.ren = q('ren').dataset.ren;
       else if (q('del')) { const id = q('del').dataset.del; if (st.del != id) st.del = id; else { selectSet("all", false); SETS.splice(SETS.findIndex(s => s.id == id), 1); areas.forEach(x => { if (x.set == id) x.set = "all" }); st.del = null } }
-      else if (q('new')) { const n = mk("n" + Date.now(), "新资产集", "收藏", 9, ""); SETS.push(n); selectSet(n.id, false); st.ren = n.id }
       else if (q('sel')) st.sel = +q('sel').dataset.sel;
       else if (q('set')) { st.del = null; selectSet(q('set').dataset.set, e.ctrlKey || e.metaKey) }
       else if (q('min')) st.min = +q('min').dataset.min;
@@ -835,11 +834,6 @@
       else if (e.key == "Enter" && items[i]) pick(items[i].dataset.pick);
       else if (e.key == "Escape") e.target.blur();
     });
-    ws.addEventListener('dragstart', e => { const t = e.target.closest?.('[data-sel]'); if (t) e.dataTransfer.setData('text/plain', t.dataset.sel) });
-    const dropSet = e => { const t = e.target.closest?.('[data-set]'); return t && setOf(t.dataset.set).kind == "收藏" ? t : null };
-    ws.addEventListener('dragover', e => { const t = dropSet(e); if (t) { e.preventDefault(); t.classList.add('over') } });
-    ws.addEventListener('dragleave', e => dropSet(e)?.classList.remove('over'));
-    ws.addEventListener('drop', e => { const t = dropSet(e); if (!t) return; e.preventDefault(); const v = e.dataTransfer.getData('text/plain'); if (v === "") return; setOf(t.dataset.set).ids.add(+v); toast("已加入 " + setOf(t.dataset.set).name); render() });
     preset.onchange = () => { areas = copy(preset.value == "mine" ? (mine || PRE.browse) : PRE[preset.value]); full = focus = null; const want = [...st.sets]; areas.forEach(a => { if (a.p == "grid") { a.set = want[0]; a.auto = false } }); if (grids().length) { st.sets = [want[0]]; areas = areas.filter(a => true); if (want[1]) selectSet(want[1], true) } render() };
     const q = document.getElementById('q'); q.oninput = () => { st.q = q.value.trim().toLowerCase(); render() };
     addEventListener('keydown', e => {

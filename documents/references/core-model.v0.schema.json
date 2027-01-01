@@ -180,64 +180,53 @@
         }
       }
     },
-    "Collection": {
-      "type": "object",
-      "required": [
-        "id",
-        "name",
-        "kind"
-      ],
-      "properties": {
-        "id": {
-          "$ref": "#/$defs/ulid"
-        },
-        "name": {
-          "type": "string",
-          "minLength": 1
-        },
-        "kind": {
-          "enum": [
-            "manual",
-            "smart"
-          ]
-        },
-        "query": {
-          "type": "object",
-          "description": "Required when kind=smart"
-        }
-      },
-      "if": {
-        "properties": {
-          "kind": {
-            "const": "smart"
-          }
-        }
-      },
-      "then": {
-        "required": [
-          "query"
-        ]
-      },
-      "unevaluatedProperties": false
-    },
-    "CollectionItem": {
+    "Folder": {
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "collection_id",
-        "asset_id",
-        "position"
+        "uuid",
+        "path",
+        "title",
+        "rev",
+        "updated_at"
       ],
+      "description": "One folder is one asset set (资产集)",
       "properties": {
-        "collection_id": {
-          "$ref": "#/$defs/ulid"
+        "uuid": {
+          "type": "string",
+          "format": "uuid"
         },
-        "asset_id": {
-          "$ref": "#/$defs/ulid"
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Absolute UTF-8 path"
         },
-        "position": {
+        "copied_from": {
+          "oneOf": [
+            {
+              "type": "string",
+              "format": "uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "summary_ai": {
+          "type": "string"
+        },
+        "rev": {
           "type": "integer",
           "minimum": 0
+        },
+        "updated_at": {
+          "$ref": "#/$defs/timestamp"
         }
       }
     },
