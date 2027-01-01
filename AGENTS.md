@@ -9,6 +9,13 @@
 - 壳：`apps/desktop`（Tauri 2 + React + TS，bun）；`cd apps/desktop && bun run tauri dev`。
 - 术语见 `GLOSSARY.md`，已定决策见 `docs/adr/`。
 
+## 约定
+
+- **英文**用于：界面文案、代码（标识符、注释、日志、测试名、提交信息）、`README.md`。
+- `README.md` 为英文；改 `README.md` 时同步改 `README.zh-CN.md`，两份内容保持一致。
+- **中文**用于：设计文档（`docs/whitepaper/`、`docs/references/`）、`GLOSSARY.md`、`docs/adr/`、本文件。
+- 测试数据里的中文（如文件名、标签）不算违反：中文路径与分词需要被测试。
+
 ## Agent skills
 
 ### Issue tracker

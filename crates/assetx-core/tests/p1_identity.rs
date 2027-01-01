@@ -1,5 +1,5 @@
-//! P1 acceptance tests: scanning plus the identity rules
-//! ("移动、改名、原地修改后评分不丢") from whitepaper v0.6, sections 6 and 12.3.
+//! P1 acceptance tests: scanning plus the identity rules (rating survives move,
+//! rename and in-place edit) from whitepaper v0.6, sections 6 and 12.3.
 
 use std::fs;
 use std::path::{Path, PathBuf};

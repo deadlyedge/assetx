@@ -146,20 +146,21 @@ function App() {
 						placeholder="D:\Assets"
 					/>
 					<button type="button" onClick={scan}>
-						扫描
+						Scan
 					</button>
 				</div>
 				<div className="spacer" />
 				<button type="button" onClick={() => setSquare((v) => !v)}>
-					{square ? '瀑布流' : '方格'}
+					{square ? 'Waterfall' : 'Square'}
 				</button>
-				<span className="count">{items.length} 项</span>
+				<span className="count">{items.length} items</span>
 			</header>
 			{error && <p className="error">{error}</p>}
 			{summary && (
 				<p className="summary">
-					发现 {summary.files_seen}，新增 {summary.added}，移动 {summary.moved}
-					，原地修改 {summary.edited}，缩略图 {summary.thumbs_generated}
+					Seen {summary.files_seen} · added {summary.added} · moved{' '}
+					{summary.moved} · edited {summary.edited} · thumbs{' '}
+					{summary.thumbs_generated}
 				</p>
 			)}
 			<div
