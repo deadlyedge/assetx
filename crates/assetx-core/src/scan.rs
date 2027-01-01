@@ -15,8 +15,10 @@ use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use rusqlite::{params, Connection, OptionalExtension};
+use rayon::prelude::*;
 
 use crate::db;
+use crate::thumbs;
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct ScanReport {
@@ -27,6 +29,7 @@ pub struct ScanReport {
     pub copied: usize,
     pub edited: usize,
     pub missing: usize,
+    pub thumbs_generated: usize,
 }
 
 #[derive(Debug)]
@@ -173,8 +176,17 @@ fn copy_asset_metadata(
 /// Scan `root` recursively and apply the identity rules to the database.
 ///
 /// Serial implementation on purpose: P1 is about correctness of the identity
-/// rules, concurrency arrives in P2 behind this same entry point.
+/// rules, concurrency arrives later behind this same entry point.
 pub fn scan_root(conn: &mut Connection, root: &Path) -> Result<ScanReport, ScanError> {
+    scan_root_in(conn, root, &db::data_dir())
+}
+
+/// Same as [`scan_root`], with the data directory (thumbnails) passed explicitly.
+pub fn scan_root_in(
+    conn: &mut Connection,
+    root: &Path,
+    data_dir: &Path,
+) -> Result<ScanReport, ScanError> {
     let root = root.canonicalize()?;
     let mut entries = Vec::new();
     walk(&root, &mut entries)?;
@@ -355,6 +367,58 @@ pub fn scan_root(conn: &mut Connection, root: &Path) -> Result<ScanReport, ScanE
 
     tx.commit()?;
     report.missing = newly_missing.len();
+
+    // Thumbs pass: image assets need dimensions plus a thumbnail. The waterfall
+    // reads the dimensions from the index, so they must exist before the UI asks.
+    let mut image_assets: Vec<(String, String, String, Option<i64>)> = Vec::new();
+    {
+        let mut stmt = conn.prepare(
+            "SELECT a.id, a.content_hash, l.path, a.width
+             FROM assets a JOIN locations l ON l.asset_id = a.id
+             WHERE a.kind = 'image' AND l.status = 'present'",
+        )?;
+        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?;
+        for row in rows {
+            image_assets.push(row?);
+        }
+    }
+
+    let mut jobs: Vec<(String, String, String, Option<i64>)> = Vec::new();
+    for (id, hash, path, width) in image_assets {
+        let thumb_file = thumbs::thumb_path(data_dir, &hash, thumbs::THUMB_SIZE);
+        if width.is_some() && thumb_file.exists() {
+            continue;
+        }
+        jobs.push((id, hash, path, width));
+    }
+
+    // Decode, resize and encode run in parallel; DB writes stay serial.
+    let outcomes: Vec<(String, Option<thumbs::Dims>)> = jobs
+        .par_iter()
+        .map(|(id, hash, path, _width)| {
+            let dims = thumbs::ensure_thumb(Path::new(path), hash, data_dir, thumbs::THUMB_SIZE).ok();
+            (id.clone(), dims)
+        })
+        .collect();
+
+    let mut dims_to_write: Vec<(String, u32, u32)> = Vec::new();
+    for (id, dims) in outcomes {
+        // Unreadable or unsupported image: no dimensions, UI shows a placeholder.
+        let Some(dims) = dims else { continue };
+        report.thumbs_generated += 1;
+        dims_to_write.push((id, dims.width, dims.height));
+    }
+    if !dims_to_write.is_empty() {
+        let tx = conn.transaction()?;
+        for (id, width, height) in &dims_to_write {
+            tx.execute(
+                "UPDATE assets SET width = ?1, height = ?2 WHERE id = ?3",
+                params![*width as i64, *height as i64, id],
+            )?;
+        }
+        tx.commit()?;
+    }
+
     Ok(report)
 }
 

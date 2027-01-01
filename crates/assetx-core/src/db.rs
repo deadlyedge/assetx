@@ -6,7 +6,7 @@
 use rusqlite::Connection;
 use std::path::{Path, PathBuf};
 
-pub const SCHEMA_VERSION: i64 = 1;
+pub const SCHEMA_VERSION: i64 = 2;
 
 const SCHEMA: &str = r#"
 CREATE TABLE IF NOT EXISTS assets (
@@ -15,6 +15,8 @@ CREATE TABLE IF NOT EXISTS assets (
   size INTEGER,
   mime TEXT,
   kind TEXT,
+  width INTEGER,
+  height INTEGER,
   rating INTEGER NOT NULL DEFAULT 0 CHECK(rating BETWEEN 0 AND 5),
   flag TEXT NOT NULL DEFAULT 'none' CHECK(flag IN ('none','pick','reject')),
   color_label TEXT,
@@ -128,8 +130,28 @@ pub fn open(path: &Path) -> rusqlite::Result<Connection> {
 /// Apply the schema to an existing connection (idempotent).
 pub fn init(conn: &Connection) -> rusqlite::Result<()> {
     conn.execute_batch(SCHEMA)?;
+    // v1 -> v2: image dimensions live on assets so the waterfall can lay out
+    // before any thumbnail is decoded.
+    if !has_column(conn, "assets", "width")? {
+        conn.execute_batch("ALTER TABLE assets ADD COLUMN width INTEGER;")?;
+    }
+    if !has_column(conn, "assets", "height")? {
+        conn.execute_batch("ALTER TABLE assets ADD COLUMN height INTEGER;")?;
+    }
     conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     Ok(())
+}
+
+fn has_column(conn: &Connection, table: &str, column: &str) -> rusqlite::Result<bool> {
+    let mut stmt = conn.prepare(&format!("PRAGMA table_info({table})"))?;
+    let mut rows = stmt.query([])?;
+    while let Some(row) = rows.next()? {
+        let name: String = row.get(1)?;
+        if name == column {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// Current UTC time as an RFC 3339 string.

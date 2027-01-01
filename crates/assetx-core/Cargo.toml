@@ -6,9 +6,12 @@ edition = "2024"
 [dependencies]
 blake3 = "1.8.9"
 directories = "6.0.0"
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
+rayon = "1.12.0"
 rusqlite = { version = "0.44.0", features = ["bundled"] }
 time = { version = "0.3.55", features = ["formatting"] }
 ulid = "3.0.0"
+webp = { version = "0.3.1", features = ["img"] }
 
 [dev-dependencies]
 tempfile = "3.27.0"

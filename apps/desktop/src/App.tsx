@@ -1,63 +1,195 @@
-import { useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
-import "./App.css";
+import { invoke } from '@tauri-apps/api/core'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import './App.css'
 
-type ScanSummary = {
-  files_seen: number;
-  unchanged: number;
-  added: number;
-  moved: number;
-  copied: number;
-  edited: number;
-  missing: number;
-};
-
-function App() {
-  const [root, setRoot] = useState("");
-  const [summary, setSummary] = useState<ScanSummary | null>(null);
-  const [error, setError] = useState("");
-
-  async function scan() {
-    setError("");
-    try {
-      setSummary(await invoke<ScanSummary>("scan_library", { root }));
-    } catch (e) {
-      setSummary(null);
-      setError(String(e));
-    }
-  }
-
-  return (
-    <main className="container">
-      <h1>assetX</h1>
-      <p>P1：扫描一个资产根目录，检查移动、改名、原地修改后评分不丢。</p>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          scan();
-        }}
-      >
-        <input
-          value={root}
-          onChange={(e) => setRoot(e.target.value)}
-          placeholder="D:\Assets"
-        />
-        <button type="submit">扫描</button>
-      </form>
-      {error && <p>{error}</p>}
-      {summary && (
-        <ul>
-          <li>发现 {summary.files_seen} 个文件</li>
-          <li>
-            新增 {summary.added}、未变化 {summary.unchanged}、移动 {summary.moved}
-          </li>
-          <li>
-            副本 {summary.copied}、原地修改 {summary.edited}、缺失 {summary.missing}
-          </li>
-        </ul>
-      )}
-    </main>
-  );
+type GridItem = {
+	id: string
+	hash: string
+	kind: string | null
+	width: number | null
+	height: number | null
+	path: string
+	thumb: string | null
 }
 
-export default App;
+type ScanSummary = {
+	files_seen: number
+	unchanged: number
+	added: number
+	moved: number
+	copied: number
+	edited: number
+	missing: number
+	thumbs_generated: number
+}
+
+type Box = { item: GridItem; x: number; y: number; w: number; h: number }
+
+const COL_TARGET = 220
+const GAP = 8
+const OVERSCAN = 600
+
+function layout(items: GridItem[], width: number, square: boolean) {
+	const cols = Math.max(1, Math.floor((width + GAP) / (COL_TARGET + GAP)))
+	const colWidth = (width - GAP * (cols - 1)) / cols
+	const heights = new Array<number>(cols).fill(0)
+	const boxes: Box[] = []
+	let maxHeight = 0
+	for (const item of items) {
+		let col = 0
+		for (let i = 1; i < cols; i++) if (heights[i] < heights[col]) col = i
+		const ratio = square ? 1 : (item.height ?? 3) / (item.width ?? 4)
+		const h = Math.max(60, Math.round(colWidth * ratio))
+		if (h > maxHeight) maxHeight = h
+		boxes.push({
+			item,
+			x: col * (colWidth + GAP),
+			y: heights[col],
+			w: colWidth,
+			h,
+		})
+		heights[col] += h + GAP
+	}
+	return { boxes, height: Math.max(0, ...heights), maxHeight }
+}
+
+/// First index whose `y` is >= target (boxes are sorted by `y`).
+function firstVisible(sorted: Box[], target: number) {
+	let lo = 0
+	let hi = sorted.length
+	while (lo < hi) {
+		const mid = (lo + hi) >> 1
+		if (sorted[mid].y < target) lo = mid + 1
+		else hi = mid
+	}
+	return lo
+}
+
+function App() {
+	const [root, setRoot] = useState('')
+	const [summary, setSummary] = useState<ScanSummary | null>(null)
+	const [error, setError] = useState('')
+	const [items, setItems] = useState<GridItem[]>([])
+	const [square, setSquare] = useState(false)
+	const [width, setWidth] = useState(0)
+	const [viewportHeight, setViewportHeight] = useState(0)
+	const [scrollTop, setScrollTop] = useState(0)
+	const viewportRef = useRef<HTMLDivElement | null>(null)
+
+	const refresh = useCallback(async () => {
+		try {
+			setItems(await invoke<GridItem[]>('list_grid_items'))
+			setError('')
+		} catch (e) {
+			setError(String(e))
+		}
+	}, [])
+
+	useEffect(() => {
+		refresh()
+	}, [refresh])
+
+	useEffect(() => {
+		const el = viewportRef.current
+		if (!el) return
+		const ro = new ResizeObserver(() => {
+			setWidth(el.clientWidth)
+			setViewportHeight(el.clientHeight)
+		})
+		ro.observe(el)
+		setWidth(el.clientWidth)
+		setViewportHeight(el.clientHeight)
+		return () => ro.disconnect()
+	}, [])
+
+	async function scan() {
+		setError('')
+		try {
+			setSummary(await invoke<ScanSummary>('scan_library', { root }))
+			await refresh()
+		} catch (e) {
+			setError(String(e))
+		}
+	}
+
+	const { boxes, height, maxHeight } = useMemo(
+		() => layout(items, width, square),
+		[items, width, square],
+	)
+
+	const sorted = useMemo(() => [...boxes].sort((a, b) => a.y - b.y), [boxes])
+
+	const visible = useMemo(() => {
+		const top = Math.max(0, scrollTop - OVERSCAN - maxHeight)
+		const bottom = scrollTop + viewportHeight + OVERSCAN
+		const start = firstVisible(sorted, top)
+		const out: Box[] = []
+		for (let i = start; i < sorted.length; i++) {
+			const box = sorted[i]
+			if (box.y > bottom) break
+			out.push(box)
+		}
+		return out
+	}, [sorted, scrollTop, viewportHeight, maxHeight])
+
+	return (
+		<main className="app">
+			<header className="bar">
+				<h1>assetX</h1>
+				<div className="scan">
+					<input
+						value={root}
+						onChange={(e) => setRoot(e.target.value)}
+						onKeyDown={(e) => {
+							if (e.key === 'Enter') scan()
+						}}
+						placeholder="D:\Assets"
+					/>
+					<button type="button" onClick={scan}>
+						扫描
+					</button>
+				</div>
+				<div className="spacer" />
+				<button type="button" onClick={() => setSquare((v) => !v)}>
+					{square ? '瀑布流' : '方格'}
+				</button>
+				<span className="count">{items.length} 项</span>
+			</header>
+			{error && <p className="error">{error}</p>}
+			{summary && (
+				<p className="summary">
+					发现 {summary.files_seen}，新增 {summary.added}，移动 {summary.moved}
+					，原地修改 {summary.edited}，缩略图 {summary.thumbs_generated}
+				</p>
+			)}
+			<div
+				className="viewport"
+				ref={viewportRef}
+				onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
+			>
+				<div className="canvas" style={{ height }}>
+					{visible.map((box) => (
+						<div
+							key={`${box.item.id}:${box.item.path}`}
+							className="tile"
+							style={{ left: box.x, top: box.y, width: box.w, height: box.h }}
+						>
+							{box.item.thumb ? (
+								<img
+									src={box.item.thumb}
+									alt=""
+									loading="lazy"
+									decoding="async"
+								/>
+							) : (
+								<span className="placeholder">{box.item.kind ?? 'file'}</span>
+							)}
+						</div>
+					))}
+				</div>
+			</div>
+		</main>
+	)
+}
+
+export default App
