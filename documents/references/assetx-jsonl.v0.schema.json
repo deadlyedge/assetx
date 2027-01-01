@@ -20,12 +20,6 @@
           "type": "string",
           "format": "uuid"
         },
-        "title": {
-          "type": "string"
-        },
-        "location": {
-          "type": "string"
-        },
         "tags": {
           "type": "array",
           "items": {

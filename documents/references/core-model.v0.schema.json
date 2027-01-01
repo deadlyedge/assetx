@@ -186,11 +186,10 @@
       "required": [
         "uuid",
         "path",
-        "title",
         "rev",
         "updated_at"
       ],
-      "description": "One folder is one asset set (资产集)",
+      "description": "One folder is one asset set (资产集); its name is the last segment of path, stored nowhere else",
       "properties": {
         "uuid": {
           "type": "string",
@@ -211,9 +210,6 @@
               "type": "null"
             }
           ]
-        },
-        "title": {
-          "type": "string"
         },
         "summary": {
           "type": "string"

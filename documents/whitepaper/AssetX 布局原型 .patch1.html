@@ -644,7 +644,8 @@
     const setOf = id => SETS.find(s => s.id == id) || SETS[0];
     const st = { sel: 0, sets: ["cx"], min: 0, q: "", edit: null, ren: null, del: null };
     const esc = v => v.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-    const list = set => A.filter(a => set.ids.has(a.id) && a.r >= st.min && a.name.toLowerCase().includes(st.q));
+    const folderName = a => (SETS.find(s => s.id != "all" && s.ids.has(a.id)) || {}).name || "";
+    const list = set => A.filter(a => set.ids.has(a.id) && a.r >= st.min && (a.name.toLowerCase().includes(st.q) || folderName(a).toLowerCase().includes(st.q)));
     const thumb = a => `linear-gradient(150deg,hsl(${a.h} 45% 55%),hsl(${(a.h + 50) % 360} 40% 25%))`;
     const row = (k, v) => `<div class="row"><span>${k}</span><span>${v}</span></div>`;
     const stars = n => "★".repeat(n) + "☆".repeat(5 - n);
@@ -663,7 +664,7 @@
         const on = st.sets.includes(s.id);
         const name = st.ren == s.id ? `<input data-name="${s.id}" value="${esc(s.name)}">` : `<div class="t"><span>${esc(s.name)}</span><span class="mu">${s.ids.size}</span></div>`;
         return `<div class="set ${on ? 'on' : ''}" data-set="${s.id}">${name}${on ? `<div class="d">${esc(s.sum) || "暂无简介"}</div>` : ""}${on && s.id != "all" ? `<div><button class="lk" data-ren="${s.id}">重命名</button><button class="lk" data-del="${s.id}">${st.del == s.id ? "确认删除" : "删除"}</button></div>` : ""}</div>`
-      }).join("") + '<div class="mu" style="font-size:12px;padding:4px">资产集即文件夹：重命名只改显示名，删除只移出资产库</div>';
+      }).join("") + '<div class="mu" style="font-size:12px;padding:4px">资产集即文件夹：重命名即改目录名（正式版需二次确认），删除只移出资产库；名称即目录名，没有单独的显示名</div>';
     }
     const PL = {
       grid: ["资产网格", gridView],
