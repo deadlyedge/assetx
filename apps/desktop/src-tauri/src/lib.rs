@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use assetx_core::{db, list_grid, scan_root, GridItem, ScanReport};
+use assetx_core::{db, folders, list_grid_in, scan_root, GridItem, ScanReport};
 use serde::Serialize;
 use tauri::http::Response;
 
@@ -81,12 +81,55 @@ fn scan_library(root: String) -> Result<ScanSummary, String> {
     Ok(report.into())
 }
 
-/// All live locations with the dimensions the waterfall needs.
+/// All live locations (optionally of one asset set) with the dimensions the waterfall needs.
 #[tauri::command]
-fn list_grid_items() -> Result<Vec<GridItemDto>, String> {
+fn list_grid_items(set: Option<String>) -> Result<Vec<GridItemDto>, String> {
     let conn = db::open(&db::default_db_path()).map_err(|e| e.to_string())?;
-    let items = list_grid(&conn).map_err(|e| e.to_string())?;
+    let items = list_grid_in(&conn, set.as_deref()).map_err(|e| e.to_string())?;
     Ok(items.into_iter().map(GridItemDto::from).collect())
+}
+
+#[derive(Serialize)]
+struct SetDto {
+    uuid: String,
+    name: String,
+    path: String,
+    summary: String,
+    count: i64,
+}
+
+impl From<folders::AssetSet> for SetDto {
+    fn from(s: folders::AssetSet) -> Self {
+        SetDto {
+            uuid: s.uuid,
+            name: s.name,
+            path: s.path,
+            summary: s.summary,
+            count: s.asset_count,
+        }
+    }
+}
+
+/// Asset sets (= folders) that still exist on disk.
+#[tauri::command]
+fn list_sets() -> Result<Vec<SetDto>, String> {
+    let conn = db::open(&db::default_db_path()).map_err(|e| e.to_string())?;
+    let sets = folders::list_sets(&conn).map_err(|e| e.to_string())?;
+    Ok(sets.into_iter().map(SetDto::from).collect())
+}
+
+/// Edit an asset set's summary.
+#[tauri::command]
+fn edit_summary(uuid: String, summary: String) -> Result<(), String> {
+    let conn = db::open(&db::default_db_path()).map_err(|e| e.to_string())?;
+    folders::set_summary(&conn, &uuid, &summary).map_err(|e| e.to_string())
+}
+
+/// Rename an asset set: renames the directory on disk and rewrites stored paths.
+#[tauri::command]
+fn rename_set(uuid: String, name: String) -> Result<String, String> {
+    let mut conn = db::open(&db::default_db_path()).map_err(|e| e.to_string())?;
+    folders::rename_set(&mut conn, &uuid, &name).map_err(|e| e.to_string())
 }
 
 fn thumb_response(hex: &str, size: u32) -> Response<Vec<u8>> {
@@ -125,7 +168,13 @@ pub fn run() {
                 .body(Vec::new())
                 .expect("response")
         })
-        .invoke_handler(tauri::generate_handler![scan_library, list_grid_items])
+        .invoke_handler(tauri::generate_handler![
+            scan_library,
+            list_grid_items,
+            list_sets,
+            edit_summary,
+            rename_set
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

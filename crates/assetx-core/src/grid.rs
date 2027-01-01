@@ -1,7 +1,10 @@
-//! Read model for the asset grid (P2): one row per present location, with the
-//! dimensions the waterfall needs before any thumbnail is decoded.
+//! Read model for the asset grid (P2/P3): one row per present location, with the
+//! dimensions the waterfall needs before any thumbnail is decoded, optionally
+//! filtered to a single asset set.
 
-use rusqlite::Connection;
+use std::path::Path;
+
+use rusqlite::{params, Connection, OptionalExtension};
 
 #[derive(Debug, Clone)]
 pub struct GridItem {
@@ -32,4 +35,35 @@ pub fn list_grid(conn: &Connection) -> Result<Vec<GridItem>, rusqlite::Error> {
         })
     })?;
     rows.collect()
+}
+
+/// Live locations directly inside one asset set (`None` = the whole library).
+/// An unknown set uuid yields an empty list.
+pub fn list_grid_in(
+    conn: &Connection,
+    set_uuid: Option<&str>,
+) -> Result<Vec<GridItem>, rusqlite::Error> {
+    let Some(uuid) = set_uuid else {
+        return list_grid(conn);
+    };
+    let dir: Option<String> = conn
+        .query_row(
+            "SELECT path FROM folders WHERE uuid = ?1",
+            params![uuid],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let Some(dir) = dir else {
+        return Ok(Vec::new());
+    };
+    let items = list_grid(conn)?;
+    Ok(items
+        .into_iter()
+        .filter(|item| {
+            Path::new(&item.path)
+                .parent()
+                .map(|p| p.to_string_lossy() == dir.as_str())
+                .unwrap_or(false)
+        })
+        .collect())
 }

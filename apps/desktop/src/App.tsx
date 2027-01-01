@@ -12,6 +12,14 @@ type GridItem = {
 	thumb: string | null
 }
 
+type SetInfo = {
+	uuid: string
+	name: string
+	path: string
+	summary: string
+	count: number
+}
+
 type ScanSummary = {
 	files_seen: number
 	unchanged: number
@@ -24,10 +32,16 @@ type ScanSummary = {
 }
 
 type Box = { item: GridItem; x: number; y: number; w: number; h: number }
+type Editing = { kind: 'summary' | 'rename'; uuid: string; value: string }
 
 const COL_TARGET = 220
 const GAP = 8
 const OVERSCAN = 600
+
+function baseName(path: string) {
+	const parts = path.split(/[\\/]/)
+	return parts[parts.length - 1] || path
+}
 
 function layout(items: GridItem[], width: number, square: boolean) {
 	const cols = Math.max(1, Math.floor((width + GAP) / (COL_TARGET + GAP)))
@@ -65,20 +79,166 @@ function firstVisible(sorted: Box[], target: number) {
 	return lo
 }
 
+type PaneProps = {
+	set: SetInfo | null
+	sets: SetInfo[]
+	square: boolean
+	bump: number
+	activeAsset: string | null
+	onPickSet: (uuid: string | null) => void
+	onPickAsset: (id: string) => void
+	onEditSummary: (set: SetInfo) => void
+}
+
+function Pane({
+	set,
+	sets,
+	square,
+	bump,
+	activeAsset,
+	onPickSet,
+	onPickAsset,
+	onEditSummary,
+}: PaneProps) {
+	const [items, setItems] = useState<GridItem[]>([])
+	const [width, setWidth] = useState(0)
+	const [viewportHeight, setViewportHeight] = useState(0)
+	const [scrollTop, setScrollTop] = useState(0)
+	const [canvasTop, setCanvasTop] = useState(0)
+	const scrollRef = useRef<HTMLDivElement | null>(null)
+	const canvasRef = useRef<HTMLDivElement | null>(null)
+
+	const setId = set?.uuid ?? null
+	useEffect(() => {
+		let alive = true
+		// `bump` is the refresh signal after scans, renames and summary edits.
+		void bump
+		invoke<GridItem[]>('list_grid_items', { set: setId }).then((rows) => {
+			if (alive) setItems(rows)
+		})
+		return () => {
+			alive = false
+		}
+	}, [setId, bump])
+
+	useEffect(() => {
+		const el = scrollRef.current
+		if (!el) return
+		const ro = new ResizeObserver(() => {
+			setWidth(el.clientWidth - 16)
+			setViewportHeight(el.clientHeight)
+		})
+		ro.observe(el)
+		setWidth(el.clientWidth - 16)
+		setViewportHeight(el.clientHeight)
+		return () => ro.disconnect()
+	}, [])
+
+	const { boxes, height, maxHeight } = useMemo(
+		() => layout(items, Math.max(1, width), square),
+		[items, width, square],
+	)
+	const sorted = useMemo(() => [...boxes].sort((a, b) => a.y - b.y), [boxes])
+	const visible = useMemo(() => {
+		const offset = scrollTop - canvasTop
+		const top = Math.max(0, offset - OVERSCAN - maxHeight)
+		const bottom = offset + viewportHeight + OVERSCAN
+		const start = firstVisible(sorted, top)
+		const out: Box[] = []
+		for (let i = start; i < sorted.length; i++) {
+			if (sorted[i].y > bottom) break
+			out.push(sorted[i])
+		}
+		return out
+	}, [sorted, scrollTop, viewportHeight, maxHeight, canvasTop])
+
+	return (
+		<section className="pane">
+			<div className="pane-head">
+				<select
+					aria-label="Asset set"
+					value={set?.uuid ?? ''}
+					onChange={(e) => onPickSet(e.target.value || null)}
+				>
+					<option value="">All assets</option>
+					{sets.map((s) => (
+						<option key={s.uuid} value={s.uuid}>
+							{s.name}
+						</option>
+					))}
+				</select>
+				<span className="count">{items.length} items</span>
+			</div>
+			<div
+				className="pane-scroll"
+				ref={scrollRef}
+				onScroll={(e) => {
+					setScrollTop(e.currentTarget.scrollTop)
+					setCanvasTop(canvasRef.current?.offsetTop ?? 0)
+				}}
+			>
+				{set && (
+					<div className="intro">
+						<h2>
+							{set.name} <span className="count">{set.count} items</span>
+						</h2>
+						<p>{set.summary || 'No summary yet.'}</p>
+						<button type="button" onClick={() => onEditSummary(set)}>
+							Edit summary
+						</button>
+					</div>
+				)}
+				<div className="canvas" ref={canvasRef} style={{ height }}>
+					{visible.map((box) => (
+						<div
+							key={`${box.item.id}:${box.item.path}`}
+							className={`tile ${box.item.id === activeAsset ? 'selected' : ''}`}
+							style={{ left: box.x, top: box.y, width: box.w, height: box.h }}
+							onPointerDown={() => onPickAsset(box.item.id)}
+						>
+							{box.item.thumb ? (
+								<img
+									src={box.item.thumb}
+									alt=""
+									loading="lazy"
+									decoding="async"
+								/>
+							) : (
+								<span className="placeholder">{box.item.kind ?? 'file'}</span>
+							)}
+							<span className="name">{baseName(box.item.path)}</span>
+						</div>
+					))}
+				</div>
+			</div>
+		</section>
+	)
+}
+
 function App() {
 	const [root, setRoot] = useState('')
 	const [summary, setSummary] = useState<ScanSummary | null>(null)
 	const [error, setError] = useState('')
-	const [items, setItems] = useState<GridItem[]>([])
+	const [sets, setSets] = useState<SetInfo[]>([])
+	const [picked, setPicked] = useState<string[]>([])
 	const [square, setSquare] = useState(false)
-	const [width, setWidth] = useState(0)
-	const [viewportHeight, setViewportHeight] = useState(0)
-	const [scrollTop, setScrollTop] = useState(0)
-	const viewportRef = useRef<HTMLDivElement | null>(null)
+	const [bump, setBump] = useState(0)
+	const [activeAsset, setActiveAsset] = useState<string | null>(null)
+	const [toast, setToast] = useState('')
+	const [editing, setEditing] = useState<Editing | null>(null)
+	const toastTimer = useRef<number | null>(null)
+	const renameRef = useRef<HTMLInputElement | null>(null)
+	const summaryRef = useRef<HTMLTextAreaElement | null>(null)
 
-	const refresh = useCallback(async () => {
+	const flash = useCallback((message: string) => {
+		setToast(message)
+		if (toastTimer.current) window.clearTimeout(toastTimer.current)
+		toastTimer.current = window.setTimeout(() => setToast(''), 2000)
+	}, [])
+
+	const refreshSets = useCallback(async () => {
 		try {
-			setItems(await invoke<GridItem[]>('list_grid_items'))
+			setSets(await invoke<SetInfo[]>('list_sets'))
 			setError('')
 		} catch (e) {
 			setError(String(e))
@@ -86,51 +246,59 @@ function App() {
 	}, [])
 
 	useEffect(() => {
-		refresh()
-	}, [refresh])
-
-	useEffect(() => {
-		const el = viewportRef.current
-		if (!el) return
-		const ro = new ResizeObserver(() => {
-			setWidth(el.clientWidth)
-			setViewportHeight(el.clientHeight)
-		})
-		ro.observe(el)
-		setWidth(el.clientWidth)
-		setViewportHeight(el.clientHeight)
-		return () => ro.disconnect()
-	}, [])
+		refreshSets()
+	}, [refreshSets])
 
 	async function scan() {
 		setError('')
 		try {
 			setSummary(await invoke<ScanSummary>('scan_library', { root }))
-			await refresh()
+			await refreshSets()
+			setBump((v) => v + 1)
 		} catch (e) {
 			setError(String(e))
 		}
 	}
 
-	const { boxes, height, maxHeight } = useMemo(
-		() => layout(items, width, square),
-		[items, width, square],
-	)
-
-	const sorted = useMemo(() => [...boxes].sort((a, b) => a.y - b.y), [boxes])
-
-	const visible = useMemo(() => {
-		const top = Math.max(0, scrollTop - OVERSCAN - maxHeight)
-		const bottom = scrollTop + viewportHeight + OVERSCAN
-		const start = firstVisible(sorted, top)
-		const out: Box[] = []
-		for (let i = start; i < sorted.length; i++) {
-			const box = sorted[i]
-			if (box.y > bottom) break
-			out.push(box)
+	function pickSet(uuid: string | null, multi: boolean) {
+		if (uuid === null) {
+			setPicked([])
+			return
 		}
-		return out
-	}, [sorted, scrollTop, viewportHeight, maxHeight])
+		if (!multi) {
+			setPicked([uuid])
+			return
+		}
+		if (picked.includes(uuid)) {
+			setPicked(picked.filter((u) => u !== uuid))
+			return
+		}
+		if (picked.length >= 2) {
+			flash('At most two asset sets can be selected')
+			return
+		}
+		setPicked([...picked, uuid])
+	}
+
+	async function submitEdit() {
+		if (!editing) return
+		const { kind, uuid, value } = editing
+		setEditing(null)
+		try {
+			if (kind === 'summary')
+				await invoke('edit_summary', { uuid, summary: value })
+			else await invoke('rename_set', { uuid, name: value })
+			await refreshSets()
+			setBump((v) => v + 1)
+		} catch (e) {
+			setError(String(e))
+		}
+	}
+
+	const panes: (SetInfo | null)[] =
+		picked.length === 0
+			? [null]
+			: picked.map((uuid) => sets.find((s) => s.uuid === uuid) ?? null)
 
 	return (
 		<main className="app">
@@ -150,45 +318,128 @@ function App() {
 					</button>
 				</div>
 				<div className="spacer" />
+				{summary && (
+					<span className="summary">
+						Seen {summary.files_seen} · added {summary.added} · moved{' '}
+						{summary.moved} · edited {summary.edited} · thumbs{' '}
+						{summary.thumbs_generated}
+					</span>
+				)}
 				<button type="button" onClick={() => setSquare((v) => !v)}>
 					{square ? 'Waterfall' : 'Square'}
 				</button>
-				<span className="count">{items.length} items</span>
 			</header>
 			{error && <p className="error">{error}</p>}
-			{summary && (
-				<p className="summary">
-					Seen {summary.files_seen} · added {summary.added} · moved{' '}
-					{summary.moved} · edited {summary.edited} · thumbs{' '}
-					{summary.thumbs_generated}
-				</p>
-			)}
-			<div
-				className="viewport"
-				ref={viewportRef}
-				onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
-			>
-				<div className="canvas" style={{ height }}>
-					{visible.map((box) => (
-						<div
-							key={`${box.item.id}:${box.item.path}`}
-							className="tile"
-							style={{ left: box.x, top: box.y, width: box.w, height: box.h }}
-						>
-							{box.item.thumb ? (
-								<img
-									src={box.item.thumb}
-									alt=""
-									loading="lazy"
-									decoding="async"
-								/>
-							) : (
-								<span className="placeholder">{box.item.kind ?? 'file'}</span>
-							)}
-						</div>
+			<div className="body">
+				<aside className="sets">
+					<button
+						type="button"
+						className={`set ${picked.length === 0 ? 'on' : ''}`}
+						onClick={() => pickSet(null, false)}
+					>
+						<span className="set-name">All assets</span>
+					</button>
+					{sets.map((s) => {
+						const on = picked.includes(s.uuid)
+						const renaming =
+							editing?.kind === 'rename' && editing.uuid === s.uuid
+						return (
+							<div key={s.uuid} className={`set ${on ? 'on' : ''}`}>
+								{renaming ? (
+									<input
+										ref={renameRef}
+										value={editing.value}
+										onChange={(e) =>
+											setEditing({ ...editing, value: e.target.value })
+										}
+										onBlur={submitEdit}
+										onKeyDown={(e) => {
+											if (e.key === 'Enter') submitEdit()
+											if (e.key === 'Escape') setEditing(null)
+										}}
+									/>
+								) : (
+									<button
+										type="button"
+										className="set-pick"
+										onClick={(e) => pickSet(s.uuid, e.ctrlKey || e.metaKey)}
+									>
+										<span className="set-name">
+											{s.name} <span className="count">{s.count}</span>
+										</span>
+									</button>
+								)}
+								{on && (
+									<div className="set-summary">
+										{s.summary || 'No summary yet.'}
+									</div>
+								)}
+								{on && !renaming && (
+									<div className="set-actions">
+										<button
+											type="button"
+											onClick={() => {
+												setEditing({
+													kind: 'rename',
+													uuid: s.uuid,
+													value: s.name,
+												})
+												requestAnimationFrame(() => {
+													renameRef.current?.focus()
+													renameRef.current?.select()
+												})
+											}}
+										>
+											Rename
+										</button>
+									</div>
+								)}
+							</div>
+						)
+					})}
+				</aside>
+				<div className="panes">
+					{panes.map((set) => (
+						<Pane
+							key={set?.uuid ?? 'all'}
+							set={set}
+							sets={sets}
+							square={square}
+							bump={bump}
+							activeAsset={activeAsset}
+							onPickSet={(uuid) => pickSet(uuid, false)}
+							onPickAsset={setActiveAsset}
+							onEditSummary={(s) => {
+								setEditing({ kind: 'summary', uuid: s.uuid, value: s.summary })
+								requestAnimationFrame(() => summaryRef.current?.focus())
+							}}
+						/>
 					))}
 				</div>
 			</div>
+			{editing?.kind === 'summary' && (
+				<div className="overlay">
+					<div className="dialog">
+						<h3>Edit summary</h3>
+						<textarea
+							ref={summaryRef}
+							value={editing.value}
+							onChange={(e) =>
+								setEditing({ ...editing, value: e.target.value })
+							}
+						/>
+						<div className="dialog-actions">
+							<button type="button" onClick={() => setEditing(null)}>
+								Cancel
+							</button>
+							<button type="button" onClick={submitEdit}>
+								Save
+							</button>
+						</div>
+					</div>
+				</div>
+			)}
+			{toast && <div className="toast">{toast}</div>}
 		</main>
 	)
 }

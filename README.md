@@ -12,6 +12,22 @@ Design docs live in [`docs/whitepaper/`](docs/whitepaper/) (currently v0.6, writ
 - **P2 done**: WebP thumbnails generated in parallel, image dimensions in the index, waterfall grid with virtual scrolling.
 - **Next**: P3 asset sets and summaries, two-set comparison.
 
+## Design ideas
+
+What assetX believes, in the terms the whitepaper uses (see [`GLOSSARY.md`](GLOSSARY.md) for the vocabulary):
+
+- **Files first.** Original files are never modified by default: no XMP writes, no sidecars. Everything assetX derives (thumbnails, vectors, path words) can be thrown away and rebuilt. Writing into files is opt-in per format.
+- **Identity comes from content, location is just an attribute.** An asset is `blake3:<64 hex>`; moving, renaming or copying a file never loses its rating, tags or notes. The identity rules are five lines long and covered by tests.
+- **An asset set is a folder.** One concept, one place for a name, one filesystem home — no separate "collections" or virtual folders. Its name is the directory name; renaming a set renames the directory. Cross-folder grouping belongs to tags.
+- **Names are searchable vocabulary.** Directory and file names become *path words*: derived, indexed, filterable like tags, never merged into user tags. Meaningful names pay off without tagging anything.
+- **Two layers of storage.** `core.db` (SQLite, WAL) is the only authority at runtime; a per-folder `.assetx.jsonl` is the portable layer for diffing, migration and agents, written append-only with tombstones and compaction. Everything can be re-imported from it later.
+- **One query AST for every surface.** UI filters, saved local queries, MCP and plugins all speak the same JSON query tree, compiled to SQL in the core.
+- **Suggest, never silently change.** Detected versions and duplicates arrive as suggestions that a human confirms.
+- **Plugins are processes.** JSON-RPC over stdio, one subprocess per plugin, crash-isolated, manifest-declared capabilities and namespaces. The core carries no domain logic; RAW, PSD, 3D, fonts, ML all come in as plugins.
+- **A tool for one designer, not a DAM.** Collaboration, approvals and distribution are out of scope; that is what the boundary in the whitepaper is for.
+
+Roadmap in one line: **P1** index and identity rules → **P2** thumbnails and waterfall grid → **P3** asset sets and summaries → **P4** rating, tags, search → **P5** workspace layout → **P6** `.assetx.jsonl` export; then plugins, MCP, similarity, version stacks (M2–M5 in the whitepaper).
+
 ## Layout
 
 | Path | What |

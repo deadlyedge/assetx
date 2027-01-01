@@ -18,6 +18,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use rayon::prelude::*;
 
 use crate::db;
+use crate::folders;
 use crate::thumbs;
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -99,6 +100,19 @@ fn mtime_ns(md: &fs::Metadata) -> i64 {
 
 fn path_key(path: &Path) -> String {
     path.to_string_lossy().into_owned()
+}
+
+/// Drop the Windows verbatim prefix (`\\?\C:\...` -> `C:\...`) so stored paths
+/// read naturally in the UI and in exported `.assetx.jsonl`.
+fn strip_verbatim(path: PathBuf) -> PathBuf {
+    let text = path.to_string_lossy();
+    if let Some(rest) = text.strip_prefix(r"\\?\")
+        && rest.len() >= 3
+        && rest.as_bytes()[1] == b':'
+    {
+        return PathBuf::from(rest.to_string());
+    }
+    path
 }
 
 fn kind_of(path: &Path) -> &'static str {
@@ -187,7 +201,7 @@ pub fn scan_root_in(
     root: &Path,
     data_dir: &Path,
 ) -> Result<ScanReport, ScanError> {
-    let root = root.canonicalize()?;
+    let root = strip_verbatim(root.canonicalize()?);
     let mut entries = Vec::new();
     walk(&root, &mut entries)?;
 
@@ -418,6 +432,9 @@ pub fn scan_root_in(
         }
         tx.commit()?;
     }
+
+    // Asset sets: a folder row for every directory that holds indexed files.
+    folders::sync_folders(conn, &now)?;
 
     Ok(report)
 }
