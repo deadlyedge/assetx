@@ -1,0 +1,301 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.local/schemas/core-model-v0.json",
+  "title": "Asset Catalog Core Model v0",
+  "$defs": {
+    "ulid": {
+      "type": "string",
+      "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$",
+      "description": "ULID"
+    },
+    "contentHash": {
+      "type": "string",
+      "pattern": "^blake3:[0-9a-f]{64}$"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "namespace": {
+      "type": "string",
+      "pattern": "^(core|exif|iptc|xmp|user|x\\.[a-z0-9][a-z0-9-]*)$"
+    },
+    "kind": {
+      "enum": [
+        "image",
+        "model3d",
+        "font",
+        "video",
+        "audio",
+        "doc",
+        "other"
+      ]
+    },
+    "Asset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "content_hash",
+        "size",
+        "mime",
+        "kind",
+        "created_at",
+        "updated_at"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ulid"
+        },
+        "content_hash": {
+          "$ref": "#/$defs/contentHash"
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "mime": {
+          "type": "string",
+          "pattern": "^[a-z0-9.+-]+/[a-z0-9.+-]+$"
+        },
+        "kind": {
+          "$ref": "#/$defs/kind"
+        },
+        "created_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "updated_at": {
+          "$ref": "#/$defs/timestamp"
+        }
+      }
+    },
+    "Location": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "asset_id",
+        "path",
+        "mtime_ns",
+        "size",
+        "status"
+      ],
+      "properties": {
+        "asset_id": {
+          "$ref": "#/$defs/ulid"
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Absolute UTF-8 path"
+        },
+        "mtime_ns": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "status": {
+          "enum": [
+            "present",
+            "missing"
+          ]
+        }
+      }
+    },
+    "MetadataEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "asset_id",
+        "ns",
+        "key",
+        "value",
+        "source"
+      ],
+      "properties": {
+        "asset_id": {
+          "$ref": "#/$defs/ulid"
+        },
+        "ns": {
+          "$ref": "#/$defs/namespace"
+        },
+        "key": {
+          "type": "string",
+          "minLength": 1
+        },
+        "value": {},
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "description": "plugin id or 'user' or 'core'"
+        }
+      }
+    },
+    "Tag": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ulid"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "color": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "parent_id": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ulid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "AssetTag": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "asset_id",
+        "tag_id"
+      ],
+      "properties": {
+        "asset_id": {
+          "$ref": "#/$defs/ulid"
+        },
+        "tag_id": {
+          "$ref": "#/$defs/ulid"
+        }
+      }
+    },
+    "Collection": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "kind"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ulid"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "enum": [
+            "manual",
+            "smart"
+          ]
+        },
+        "query": {
+          "type": "object",
+          "description": "Required when kind=smart"
+        }
+      },
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "smart"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "query"
+        ]
+      },
+      "unevaluatedProperties": false
+    },
+    "CollectionItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "collection_id",
+        "asset_id",
+        "position"
+      ],
+      "properties": {
+        "collection_id": {
+          "$ref": "#/$defs/ulid"
+        },
+        "asset_id": {
+          "$ref": "#/$defs/ulid"
+        },
+        "position": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "Job": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "plugin",
+        "method",
+        "state",
+        "progress",
+        "created_at"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ulid"
+        },
+        "plugin": {
+          "type": "string"
+        },
+        "method": {
+          "type": "string"
+        },
+        "asset_id": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ulid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "enum": [
+            "queued",
+            "running",
+            "done",
+            "failed",
+            "cancelled"
+          ]
+        },
+        "progress": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "created_at": {
+          "$ref": "#/$defs/timestamp"
+        }
+      }
+    }
+  }
+}

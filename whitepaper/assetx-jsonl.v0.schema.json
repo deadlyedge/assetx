@@ -1,0 +1,232 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.local/schemas/assetx-jsonl-v0.json",
+  "title": "AssetX JSONL line v0",
+  "type": "object",
+  "required": [
+    "t"
+  ],
+  "oneOf": [
+    {
+      "properties": {
+        "t": {
+          "const": "folder"
+        },
+        "schema_ver": {
+          "type": "string"
+        },
+        "folder_uuid": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "title": {
+          "type": "string"
+        },
+        "location": {
+          "type": "string"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "summary": {
+          "type": "string"
+        },
+        "copied_from": {
+          "type": "string"
+        },
+        "rev": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "t",
+        "schema_ver",
+        "folder_uuid",
+        "rev",
+        "updated_at"
+      ]
+    },
+    {
+      "properties": {
+        "t": {
+          "const": "asset"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "hash": {
+          "type": "string",
+          "pattern": "^blake3:[0-9a-f]{64}$"
+        },
+        "rating": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5
+        },
+        "flag": {
+          "enum": [
+            "none",
+            "pick",
+            "reject"
+          ]
+        },
+        "color_label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "caption": {
+          "type": "string"
+        },
+        "xmp_state": {
+          "enum": [
+            "none",
+            "sidecar",
+            "embedded"
+          ]
+        },
+        "rev": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "ext": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^x\\.[a-z0-9][a-z0-9-]*$"
+          }
+        }
+      },
+      "required": [
+        "t",
+        "name",
+        "hash",
+        "rev",
+        "updated_at"
+      ]
+    },
+    {
+      "properties": {
+        "t": {
+          "const": "rel"
+        },
+        "from": {
+          "type": "string",
+          "pattern": "^blake3:[0-9a-f]{64}$"
+        },
+        "to": {
+          "type": "string",
+          "pattern": "^blake3:[0-9a-f]{64}$"
+        },
+        "type": {
+          "enum": [
+            "version_of",
+            "derived_from",
+            "export_of",
+            "variant_of"
+          ]
+        },
+        "status": {
+          "enum": [
+            "suggested",
+            "confirmed",
+            "rejected"
+          ]
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "rev": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "t",
+        "from",
+        "to",
+        "type",
+        "status",
+        "rev"
+      ]
+    },
+    {
+      "properties": {
+        "t": {
+          "const": "del"
+        },
+        "hash": {
+          "type": "string",
+          "pattern": "^blake3:[0-9a-f]{64}$"
+        },
+        "name": {
+          "type": "string"
+        },
+        "rel": {
+          "type": "object"
+        },
+        "rev": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "t",
+        "rev"
+      ],
+      "anyOf": [
+        {
+          "required": [
+            "hash"
+          ]
+        },
+        {
+          "required": [
+            "name"
+          ]
+        },
+        {
+          "required": [
+            "rel"
+          ]
+        }
+      ]
+    },
+    {
+      "properties": {
+        "t": {
+          "not": {
+            "enum": [
+              "folder",
+              "asset",
+              "rel",
+              "del"
+            ]
+          }
+        }
+      },
+      "description": "unknown types preserved"
+    }
+  ]
+}
