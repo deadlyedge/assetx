@@ -347,7 +347,7 @@ hash_history(asset_id, prev_hash, new_hash, reason, at);  -- 应用自写入导�
 
 ## 10. 界面与工作区
 
-窗口分两层:一行固定顶栏,加一个可任意排列的工作区。没有固定侧栏,资产集列表本身也是一个子窗口。可交互的布局原型见项目内 `prototype/layout.html`。
+窗口分两层:一行固定顶栏,加一个可任意排列的工作区。没有固定侧栏,资产集列表本身也是一个子窗口。可交互的布局原型见 `docs/whitepaper/AssetX 布局原型 .patch1.html`。
 
 ### 10.1 顶栏(借鉴 Arke)
 
@@ -496,7 +496,7 @@ JSON-RPC 2.0,通过子进程 stdio,按行分隔 JSON(NDJSON),语义与 MCP 对�
 - Tauri 2 + React + TypeScript,包管理与脚本使用 bun。
 - Rust 核心为独立 crate(`assetx-core`),Tauri command 只做薄封装。
 - SQLite(WAL)随应用打包;缩略图用 Rust 图像库生成,接口按 `provider.thumbnail` 的形状设计,便于以后换成插件。
-- 界面交互以 `prototype/layout.html` 为参照。
+- 界面交互以 `docs/whitepaper/AssetX 布局原型 .patch1.html` 为参照。
 
 ### 12.2 范围
 
