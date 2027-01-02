@@ -1,6 +1,7 @@
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import type * as React from 'react'
-import { ICONS, Icon } from '../lib/icons'
+import { useEffect, useRef, useState } from 'react'
+import { AppLogo, ICONS, Icon } from '../lib/icons'
 
 type TitlebarProps = {
 	preset: string
@@ -16,9 +17,9 @@ type TitlebarProps = {
 
 /**
  * Single-row topbar that doubles as the window titlebar (whitepaper 10.1):
- * left = logo, back, forward, refresh, preset, export; middle = global search;
- * right = tasks & history, minimize, maximize, close. Empty space drags the
- * window.
+ * left = app menu, logo, back, forward, refresh, preset, export; middle =
+ * global search; right = tasks & history, minimize, maximize, close. Empty
+ * space drags the window.
  */
 export function Titlebar({
 	preset,
@@ -30,17 +31,95 @@ export function Titlebar({
 	searchRef,
 	summary,
 }: TitlebarProps) {
+	const [menuOpen, setMenuOpen] = useState(false)
+	const menuRef = useRef<HTMLDivElement | null>(null)
+
+	useEffect(() => {
+		if (!menuOpen) return
+		const close = (e: PointerEvent) => {
+			if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false)
+		}
+		const onKey = (e: KeyboardEvent) => {
+			if (e.key === 'Escape') setMenuOpen(false)
+		}
+		window.addEventListener('pointerdown', close)
+		window.addEventListener('keydown', onKey)
+		return () => {
+			window.removeEventListener('pointerdown', close)
+			window.removeEventListener('keydown', onKey)
+		}
+	}, [menuOpen])
+
 	function startDrag(e: React.PointerEvent) {
 		if (e.button !== 0) return
 		const el = e.target as HTMLElement
-		if (el.closest('button,input,select,textarea,label')) return
+		if (el.closest('button,input,select,textarea,label,menu')) return
 		void getCurrentWindow().startDragging()
+	}
+
+	function run(action: () => void) {
+		setMenuOpen(false)
+		action()
 	}
 
 	return (
 		<header className="bar" data-tauri-drag-region onPointerDown={startDrag}>
 			<div className="bar-left">
-				<span className="logo" />
+				<div className="menu-wrap" ref={menuRef}>
+					<button
+						type="button"
+						className="menu-btn"
+						title="Menu"
+						aria-haspopup="menu"
+						aria-expanded={menuOpen}
+						onClick={() => setMenuOpen((v) => !v)}
+					>
+						<Icon d={ICONS.menu} />
+					</button>
+					{menuOpen && (
+						<div className="menu" role="menu">
+							<div className="menu-title">Library</div>
+							<button
+								type="button"
+								role="menuitem"
+								onClick={() => run(onRefresh)}
+							>
+								Refresh index
+							</button>
+							<button
+								type="button"
+								role="menuitem"
+								onClick={() => run(onExport)}
+							>
+								Export .assetx.jsonl
+							</button>
+							<div className="menu-sep" />
+							<div className="menu-title">Workspace</div>
+							<button
+								type="button"
+								role="menuitem"
+								onClick={() => run(() => onPreset('browse'))}
+							>
+								Browse
+							</button>
+							<button
+								type="button"
+								role="menuitem"
+								onClick={() => run(() => onPreset('cull'))}
+							>
+								Cull
+							</button>
+							<button
+								type="button"
+								role="menuitem"
+								onClick={() => run(() => onPreset('ver'))}
+							>
+								Version
+							</button>
+						</div>
+					)}
+				</div>
+				<AppLogo />
 				<button type="button" title="Back" disabled>
 					<Icon d={ICONS.back} />
 				</button>

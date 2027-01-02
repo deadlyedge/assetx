@@ -124,11 +124,58 @@ textarea:focus {
 }
 
 .logo {
-	width: 16px;
-	height: 16px;
-	border-radius: 4px;
-	background: var(--acc);
+	width: 18px;
+	height: 18px;
 	flex: none;
+}
+
+.menu-wrap {
+	position: relative;
+	flex: none;
+}
+
+.menu {
+	position: absolute;
+	top: calc(100% + 4px);
+	left: 0;
+	z-index: 20;
+	min-width: 200px;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding: 4px;
+	background: var(--head);
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	box-shadow: 0 8px 24px #0008;
+}
+
+.menu-title {
+	padding: 4px 8px 2px;
+	color: var(--mute);
+	font-size: 11px;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+}
+
+.menu button {
+	display: flex;
+	justify-content: flex-start;
+	width: 100%;
+	min-width: 0;
+	height: 26px;
+	padding: 0 8px;
+	border-radius: 5px;
+}
+
+.menu button:hover {
+	background: #46474f;
+}
+
+.menu-sep {
+	height: 1px;
+	margin: 4px 2px;
+	background: var(--line);
 }
 
 .scan {
