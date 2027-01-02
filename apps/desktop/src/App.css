@@ -878,74 +878,51 @@ textarea:focus {
 	color: #ff8f80;
 }
 
-/* Tasks & history: a small terminal that prints the activity log. */
-.terminal {
-	display: flex;
-	flex-direction: column;
-	width: min(720px, 92vw);
-	height: min(420px, 78vh);
-	background: #0b0d0f;
-	border: 1px solid #24382a;
-	border-radius: 8px;
-	box-shadow: 0 16px 48px #000c;
-	color: #b8f5c0;
-	font-family: "Cascadia Mono", "Consolas", "Courier New", monospace;
-	font-size: 12px;
-	overflow: hidden;
+/* Tasks & history: a plain list of activity log lines. */
+.log-dialog {
+	width: min(640px, 92vw);
 }
 
-.terminal-bar {
+.log-head {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	flex: none;
-	padding: 4px 6px 4px 10px;
-	background: #131a14;
-	border-bottom: 1px solid #1e2c22;
-	color: #7fbf87;
-	font-size: 11px;
+	gap: 8px;
+	margin-bottom: 8px;
 }
 
-.terminal-close {
-	min-width: 22px;
-	height: 22px;
-	padding: 0;
-	color: #b8f5c0;
+.log-head h3 {
+	margin: 0;
+}
+
+.log-list {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	max-height: min(52vh, 440px);
+	overflow-y: auto;
+	font-size: 12px;
+}
+
+.log-row {
+	display: flex;
+	gap: 10px;
+	padding: 3px 4px;
 	border-radius: 4px;
 }
 
-.terminal-close:hover {
-	background: #22301f;
+.log-row:hover {
+	background: #ffffff0a;
 }
 
-.terminal-body {
-	flex: 1;
-	overflow-y: auto;
-	padding: 10px 12px;
-	line-height: 1.55;
-	white-space: pre-wrap;
+.log-time {
+	flex: none;
+	color: var(--mute);
+	font-family: "Cascadia Mono", "Consolas", monospace;
+	font-variant-numeric: tabular-nums;
+}
+
+.log-text {
+	color: #c6c7cd;
 	word-break: break-word;
-}
-
-.terminal-line {
-	opacity: 0.92;
-}
-
-.terminal-time {
-	color: #5d8a63;
-}
-
-.terminal-prompt {
-	color: #7fbf87;
-	margin-top: 4px;
-}
-
-.terminal-cursor {
-	animation: terminal-blink 1s steps(2, start) infinite;
-}
-
-@keyframes terminal-blink {
-	to {
-		visibility: hidden;
-	}
 }

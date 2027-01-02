@@ -1,4 +1,4 @@
-// "Tasks & history" dialog: a small terminal that prints the activity log.
+// "Tasks & history" dialog: a plain list of the activity log.
 
 import { useEffect, useRef } from 'react'
 import type { LogLine } from '../hooks/useLogs'
@@ -32,31 +32,28 @@ export function ActivityLog({ logs, onClose }: ActivityLogProps) {
 				if (e.target === e.currentTarget) onClose()
 			}}
 		>
-			<div className="terminal" role="dialog" aria-label="Tasks and history">
-				<div className="terminal-bar">
-					<span>assetX — tasks &amp; history</span>
-					<button
-						type="button"
-						className="terminal-close"
-						aria-label="Close"
-						onClick={onClose}
-					>
-						×
+			<div
+				className="dialog log-dialog"
+				role="dialog"
+				aria-label="Tasks & history"
+			>
+				<div className="log-head">
+					<h3>Tasks &amp; history</h3>
+					<button type="button" className="lk" onClick={onClose}>
+						Close
 					</button>
 				</div>
-				<div className="terminal-body">
+				<div className="log-list">
 					{logs.length === 0 ? (
-						<div className="terminal-line">no activity yet</div>
+						<p className="mute">No activity yet.</p>
 					) : (
 						logs.map((l, i) => (
-							<div key={`${l.at}:${i}`} className="terminal-line">
-								<span className="terminal-time">{l.at}</span> {l.text}
+							<div key={`${l.at}:${i}`} className="log-row">
+								<span className="log-time">{l.at}</span>
+								<span className="log-text">{l.text}</span>
 							</div>
 						))
 					)}
-					<div className="terminal-prompt">
-						assetx&gt; <span className="terminal-cursor">▌</span>
-					</div>
 					<div ref={endRef} />
 				</div>
 			</div>
