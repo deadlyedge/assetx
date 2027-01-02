@@ -16,7 +16,7 @@ pub mod scan;
 pub mod thumbs;
 pub mod workspace;
 
-pub use folders::{list_sets, rename_set, set_summary, AssetSet, RenameError};
+pub use folders::{list_sets, remove_set, rename_set, set_summary, AssetSet, RenameError};
 pub use grid::{list_grid, list_grid_in, GridItem};
 pub use query::{facets, search, Facets, QueryError};
 pub use scan::{hash_file, list_assets, scan_root, scan_root_in, AssetRow, ScanError, ScanReport};

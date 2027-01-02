@@ -512,6 +512,7 @@ function App() {
 		height: number
 	} | null>(null)
 	const [editing, setEditing] = useState<Editing | null>(null)
+	const [delUuid, setDelUuid] = useState<string | null>(null)
 	const [text, setText] = useState('')
 	const [minRating, setMinRating] = useState(0)
 	const [summary, setSummary] = useState('')
@@ -882,32 +883,45 @@ function App() {
 
 	const workspaceRef = useRef<HTMLDivElement | null>(null)
 
+	async function removeSet(uuid: string) {
+		try {
+			await invoke('remove_set', { uuid })
+			setDelUuid(null)
+			mutate((draft) => {
+				for (const a of draft.areas) {
+					if (a.state.set === uuid) a.state.set = null
+				}
+			})
+			await refreshSets()
+			setBump((v) => v + 1)
+			flash('Asset set removed from the library')
+		} catch (e) {
+			setError(String(e))
+		}
+	}
+
 	function startSplitter(line: Line, e: React.PointerEvent) {
 		e.preventDefault()
 		const box = workspaceRef.current?.getBoundingClientRect()
 		if (!box) return
 		const size = line.axis === 'v' ? box.width : box.height
-		const start = line.axis === 'v' ? e.clientX : e.clientY
 		const p = line.axis === 'v' ? 'x' : 'y'
 		const s = line.axis === 'v' ? 'w' : 'h'
+		const min = (MIN * 1000) / size
+		const lo = Math.max(...line.before.map((a) => a[p] + min))
+		const hi = Math.min(...line.after.map((a) => a[p] + a[s] - min))
+		if (lo > hi) return
 		const move = (ev: PointerEvent) => {
-			const d = Math.round(
-				(((line.axis === 'v' ? ev.clientX : ev.clientY) - start) * 1000) / size,
-			)
+			const pos =
+				line.axis === 'v' ? ev.clientX - box.left : ev.clientY - box.top
+			const v = Math.round(Math.max(lo, Math.min(hi, (pos * 1000) / size)))
 			mutate((draft) => {
-				const before = draft.areas.filter((a) =>
-					line.before.some((b) => b.id === a.id),
-				)
-				const after = draft.areas.filter((a) =>
-					line.after.some((b) => b.id === a.id),
-				)
-				const lo = Math.max(...before.map((a) => MIN - a[s]))
-				const hi = Math.min(...after.map((a) => a[s] - MIN))
-				const clamped = Math.max(lo, Math.min(hi, d))
-				for (const a of before) a[s] += clamped
-				for (const a of after) {
-					a[p] += clamped
-					a[s] -= clamped
+				for (const a of draft.areas) {
+					if (line.before.some((b) => b.id === a.id)) a[s] = v - a[p]
+					else if (line.after.some((b) => b.id === a.id)) {
+						a[s] += a[p] - v
+						a[p] = v
+					}
 				}
 			})
 		}
@@ -1217,19 +1231,6 @@ function App() {
 						<option value="ver">Version</option>
 						<option value="mine">My layout</option>
 					</select>
-					<div className="scan">
-						<input
-							value={root}
-							onChange={(e) => setRoot(e.target.value)}
-							onKeyDown={(e) => {
-								if (e.key === 'Enter') scan()
-							}}
-							placeholder="Asset root"
-						/>
-						<button type="button" onClick={scan}>
-							Scan
-						</button>
-					</div>
 					<button
 						type="button"
 						onClick={exportJsonl}
@@ -1310,6 +1311,19 @@ function App() {
 									}
 								>
 									<div className="sets">
+										<div className="set-add">
+											<input
+												value={root}
+												onChange={(e) => setRoot(e.target.value)}
+												onKeyDown={(e) => {
+													if (e.key === 'Enter') scan()
+												}}
+												placeholder="Add folder path"
+											/>
+											<button type="button" onClick={scan}>
+												Add
+											</button>
+										</div>
 										<button
 											type="button"
 											className={`set ${!grid?.state.set ? 'on' : ''}`}
@@ -1364,21 +1378,6 @@ function App() {
 																type="button"
 																onClick={() => {
 																	setEditing({
-																		kind: 'summary',
-																		uuid: s.uuid,
-																		value: s.summary,
-																	})
-																	requestAnimationFrame(() =>
-																		summaryRef.current?.focus(),
-																	)
-																}}
-															>
-																Edit summary
-															</button>
-															<button
-																type="button"
-																onClick={() => {
-																	setEditing({
 																		kind: 'rename',
 																		uuid: s.uuid,
 																		value: s.name,
@@ -1390,6 +1389,17 @@ function App() {
 																}}
 															>
 																Rename
+															</button>
+															<button
+																type="button"
+																onClick={() => {
+																	if (delUuid === s.uuid) void removeSet(s.uuid)
+																	else setDelUuid(s.uuid)
+																}}
+															>
+																{delUuid === s.uuid
+																	? 'Confirm delete'
+																	: 'Delete'}
 															</button>
 														</div>
 													)}

@@ -247,6 +247,34 @@ textarea:focus {
 	flex-direction: column;
 }
 
+.set-add {
+	display: flex;
+	gap: 6px;
+	margin-bottom: 8px;
+}
+
+.set-add input {
+	flex: 1;
+	min-width: 0;
+	height: 24px;
+	background: var(--bg);
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	padding: 0 6px;
+	outline: 0;
+}
+
+.set-add input:focus {
+	border-color: var(--acc);
+}
+
+.set-add button {
+	min-width: 0;
+	height: 24px;
+	padding: 0 10px;
+	border: 1px solid var(--line);
+}
+
 .area-head {
 	display: flex;
 	align-items: center;

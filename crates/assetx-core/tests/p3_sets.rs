@@ -178,3 +178,33 @@ fn rename_rejects_bad_names_and_existing_targets() {
     let err = folders::rename_set(&mut fx.conn, "no-such-set", "x").unwrap_err();
     assert!(matches!(err, RenameError::NotFound), "{err}");
 }
+
+#[test]
+fn remove_set_drops_folder_and_orphaned_assets_only() {
+    let mut fx = fixture();
+    write_png(&fx.root.join("a.png"), 64, 64, 1);
+    write_png(&fx.root.join("sub/b.png"), 64, 64, 2);
+    write_png(&fx.root.join("sub/c.png"), 64, 64, 3);
+    scan_root_in(&mut fx.conn, &fx.root, &fx.data_dir).unwrap();
+
+    let sub = folders::list_sets(&fx.conn)
+        .unwrap()
+        .into_iter()
+        .find(|s| s.name == "sub")
+        .unwrap();
+    assert!(folders::remove_set(&mut fx.conn, &sub.uuid).unwrap());
+
+    let after = folders::list_sets(&fx.conn).unwrap();
+    assert!(after.iter().all(|s| s.name != "sub"));
+    assert_eq!(
+        after.iter().find(|s| s.name == "lib").map(|s| s.asset_count),
+        Some(1)
+    );
+    // Files on disk are untouched; a rescan registers the set again.
+    assert!(fx.root.join("sub/b.png").is_file());
+    scan_root_in(&mut fx.conn, &fx.root, &fx.data_dir).unwrap();
+    assert!(folders::list_sets(&fx.conn)
+        .unwrap()
+        .iter()
+        .any(|s| s.name == "sub"));
+}

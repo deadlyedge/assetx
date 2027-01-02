@@ -183,6 +183,15 @@ fn rename_set(uuid: String, name: String) -> Result<String, String> {
     folders::rename_set(&mut conn, &uuid, &name).map_err(|e| e.to_string())
 }
 
+/// Remove an asset set from the library; files on disk are left alone.
+#[tauri::command]
+fn remove_set(uuid: String) -> Result<(), String> {
+    let mut conn = db::open(&db::default_db_path()).map_err(|e| e.to_string())?;
+    folders::remove_set(&mut conn, &uuid)
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
 #[derive(Serialize)]
 struct ExportDto {
     folders: usize,
@@ -260,6 +269,7 @@ pub fn run() {
             list_sets,
             edit_summary,
             rename_set,
+            remove_set,
             rate_assets,
             flag_assets,
             tag_assets_add,

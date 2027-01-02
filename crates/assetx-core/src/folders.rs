@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 
 use crate::db;
 
@@ -158,6 +158,66 @@ pub fn set_summary(conn: &Connection, uuid: &str, summary: &str) -> rusqlite::Re
         params![summary, db::now_iso(), uuid],
     )?;
     Ok(())
+}
+
+/// Remove an asset set from the library: drop the folder row and every asset
+/// whose only location is inside that directory. Files on disk stay untouched.
+/// Returns false when the uuid is unknown.
+pub fn remove_set(conn: &mut Connection, uuid: &str) -> rusqlite::Result<bool> {
+    let dir: Option<String> = conn
+        .query_row("SELECT path FROM folders WHERE uuid = ?1", params![uuid], |r| {
+            r.get(0)
+        })
+        .optional()?;
+    let Some(dir) = dir else {
+        return Ok(false);
+    };
+    let prefix = format!("{dir}{}", std::path::MAIN_SEPARATOR);
+    let escaped = prefix
+        .replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_");
+    let like = format!("{escaped}%");
+
+    let tx = conn.transaction()?;
+    let touched: Vec<String> = {
+        let mut stmt = tx.prepare(
+            "SELECT DISTINCT asset_id FROM locations WHERE path LIKE ?1 ESCAPE '\\'",
+        )?;
+        let rows = stmt.query_map(params![like], |r| r.get::<_, String>(0))?;
+        rows.collect::<rusqlite::Result<_>>()?
+    };
+    tx.execute(
+        "DELETE FROM locations WHERE path LIKE ?1 ESCAPE '\\'",
+        params![like],
+    )?;
+    for id in touched {
+        let left: i64 = tx.query_row(
+            "SELECT COUNT(*) FROM locations WHERE asset_id = ?1",
+            params![id],
+            |r| r.get(0),
+        )?;
+        if left > 0 {
+            continue;
+        }
+        tx.execute("DELETE FROM assets WHERE id = ?1", params![id])?;
+        tx.execute("DELETE FROM metadata WHERE asset_id = ?1", params![id])?;
+        tx.execute("DELETE FROM asset_tags WHERE asset_id = ?1", params![id])?;
+        tx.execute("DELETE FROM stack_items WHERE asset_id = ?1", params![id])?;
+        tx.execute(
+            "DELETE FROM asset_relations WHERE from_asset = ?1 OR to_asset = ?1",
+            params![id],
+        )?;
+        tx.execute("DELETE FROM hash_history WHERE asset_id = ?1", params![id])?;
+    }
+    tx.execute("DELETE FROM folders WHERE uuid = ?1", params![uuid])?;
+    tx.execute(
+        "DELETE FROM folders WHERE path LIKE ?1 ESCAPE '\\'",
+        params![like],
+    )?;
+    tx.commit()?;
+    crate::query::rebuild_fts(conn)?;
+    Ok(true)
 }
 
 fn rewrite_prefix(old_dir: &str, new_dir: &str, path: &str) -> Option<String> {
