@@ -144,6 +144,7 @@ function App() {
 		if (!editing) return
 		const { kind, uuid, value } = editing
 		setEditing(null)
+		setDelUuid(null)
 		if (kind === 'summary') await editSummary(uuid, value)
 		else await renameSet(uuid, value)
 	}

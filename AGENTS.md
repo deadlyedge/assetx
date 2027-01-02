@@ -29,7 +29,7 @@
   - `workspace-ops.ts` 纯工作区变换（关闭/分割/合并/可合并判断），只接受 draft。
   - `icons.tsx` 原型那套 16px 描边图标。
 - `components/`：宽入深出的 React 组件（props 进、事件出），不直接 `invoke`（一律走 `lib/api.ts`）。
-  - `Titlebar.tsx` 自绘顶栏/标题栏（白皮书 10.1：图标、后退/前进/刷新、预设、全局搜索、任务与历史、窗口按钮；空白处调 `startDragging` 拖窗口）；`panes.tsx` 子窗口壳（Blender 风格插件下拉 + 角点/分割由外层负责）与 filter/preview/meta 面板；`GridArea.tsx` 网格子窗口；`SetsPane.tsx` 资产集子窗口（列表 + 底部“+”横条弹对话框添加文件夹、重命名、两步删除）。
+  - `Titlebar.tsx` 自绘顶栏/标题栏（白皮书 10.1：图标、后退/前进/刷新、预设、全局搜索、任务与历史、窗口按钮；空白处调 `startDragging` 拖窗口）；`panes.tsx` 子窗口壳（Blender 风格插件下拉 + 角点/分割由外层负责）与 filter/preview/meta 面板；`GridArea.tsx` 网格子窗口；`SetsPane.tsx` 资产集子窗口（列表 + 数量前的 hover 铅笔弹窗改名/移出库 + 底部“+”横条添加文件夹）。
 - 新增子窗口插件 = 在 `lib/views.ts` 加 id 与标签，在 `components/` 加一个 pane，再在 `App.tsx` 渲染分支挂上；不要复制头部/角点/分割代码。
 - 样式集中在 `App.css`，类名沿用布局原型（`.area/.in/.hd/.bd/.set/.chip/.sum` 等）。
 - 改完跑：`cd apps/desktop && bunx tsc --noEmit && bun run build`。

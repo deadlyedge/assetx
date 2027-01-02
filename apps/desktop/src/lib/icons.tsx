@@ -17,6 +17,7 @@ export const ICONS = {
 	wf: 'M3 3h4v6H3zM9 3h4v3H9zM3 11h4v2H3zM9 8h4v5H9z',
 	search: 'M7 2.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9M10.5 10.5 14 14',
 	menu: 'M3 4.5h10M3 8h10M3 11.5h10',
+	edit: 'M11.6 2.4l2 2-8.2 8.2-2.8.8.8-2.8 8.2-8.2M9.4 4.6l2 2',
 }
 
 /** Application mark for the topbar: `design/logo-ax.png` (same as the app icon). */
