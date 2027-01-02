@@ -20,20 +20,24 @@
 
 界面代码按职责分模块，不要堆回单个 `App.tsx`：
 
-- `App.tsx`：组合根。只放工作区/库状态、IPC 动作、子窗口摆放、对话框与提示；不写纯算法，不放图标路径。
+- `App.tsx`：组合根。只放子窗口摆放、对话框与提示，以及指针手势（拖标题栏停靠/交换、拖角点向内分割或合并、拖边界调整大小）；不写纯算法，不放图标路径。
+- `hooks/`：状态与动作。`useWorkspace.ts` 持有布局文档、持久化与结构变换（分割/关闭/合并/停靠/预设）；`useLibrary.ts` 持有资产集、当前选中项与评分/旗标/重命名/摘要/删除动作。
 - `lib/`：不依赖 React（`.tsx` 图标例外），可单测。
-  - `types.ts` 与 Rust DTO 对齐的模型类型；`views.ts` 子窗口插件 id 与下拉标签；`paths.ts` 路径工具。
+  - `api.ts` 所有 IPC 命令的带类型门面（命令名只在这里出现）；`types.ts` 与 Rust DTO 对齐的模型类型；`views.ts` 子窗口插件 id 与下拉标签；`paths.ts` 路径工具。
   - `geometry.ts` 纯几何：瀑布流排布、虚拟滚动查找、分割线、`MIN` 等常量。
   - `workspace-ops.ts` 纯工作区变换（关闭/分割/合并/可合并判断），只接受 draft。
   - `icons.tsx` 原型那套 16px 描边图标。
-- `components/`：宽入深出的 React 组件（props 进、事件出）。
-  - `Titlebar.tsx` 自绘标题栏与窗口按钮；`panes.tsx` 子窗口壳（Blender 风格插件下拉 + 角点/分割由外层负责）与 filter/preview/meta 面板；`GridArea.tsx` 网格子窗口（唯一自己 `invoke` 的组件）。
-- 新增子窗口插件 = 在 `lib/views.ts` 加 id 与标签，在 `components/` 加一个 pane，再在 `App.tsx` 的渲染分支挂上；不要复制头部/角点/分割代码。
-- 手势（拖标题栏停靠/交换、拖角点向内分割或合并、拖边界调整大小）只在 `App.tsx` 一处实现，行为对布局原型负责。
+- `components/`：宽入深出的 React 组件（props 进、事件出），不直接 `invoke`（一律走 `lib/api.ts`）。
+  - `Titlebar.tsx` 自绘标题栏与窗口按钮；`panes.tsx` 子窗口壳（Blender 风格插件下拉 + 角点/分割由外层负责）与 filter/preview/meta 面板；`GridArea.tsx` 网格子窗口；`SetsPane.tsx` 资产集子窗口（增删改查：添加文件夹、选/重命名/移出库）。
+- 新增子窗口插件 = 在 `lib/views.ts` 加 id 与标签，在 `components/` 加一个 pane，再在 `App.tsx` 渲染分支挂上；不要复制头部/角点/分割代码。
 - 样式集中在 `App.css`，类名沿用布局原型（`.area/.in/.hd/.bd/.set/.chip/.sum` 等）。
 - 改完跑：`cd apps/desktop && bunx tsc --noEmit && bun run build`。
 
 ## Agent skills
+
+工艺 skills 包： Matt Pocock 的工程 skills（装在 `~/.agents/skills/`，不在本仓库内），入口是 `ask-matt`（不知道用哪个流程时先问它）。常用流程：`grill-with-docs` 把想法拷问到能落纸（产物进 `GLOSSARY.md` / `docs/adr/`）、`to-spec` → `to-tickets` → `implement` → `tdd` → `code-review` 跑多会话开发、`improve-codebase-architecture` 与 `codebase-design` 整理架构（本仓库前端模块拆分即按这套词汇）、`research` / `handoff` / `retro` 做调研与交接。
+
+下面三项是该 skills 包在本仓库的配置（具体见 `docs/agents/`）：
 
 ### Issue tracker
 

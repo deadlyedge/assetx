@@ -1,4 +1,6 @@
-import { invoke } from '@tauri-apps/api/core'
+// Composition root: it wires the workspace + library hooks to the panes and owns
+// the pointer gestures (titlebar dock/swap, corner split/merge, edge resize).
+
 import type * as React from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import './App.css'
@@ -9,48 +11,40 @@ import {
 	PaneShell,
 	PreviewPane,
 } from './components/panes'
+import { SetsPane } from './components/SetsPane'
 import { Titlebar } from './components/Titlebar'
+import { useLibrary } from './hooks/useLibrary'
+import { useWorkspace } from './hooks/useWorkspace'
+import { api } from './lib/api'
 import { type Line, MIN, splitLines } from './lib/geometry'
-import type { Area, Editing, GridItem, SetInfo, Workspace } from './lib/types'
+import type { Area, Editing } from './lib/types'
 import { FILTER, GRID, META, PREVIEW, REL, SETS, SIMILAR } from './lib/views'
-import {
-	closeInDraft,
-	joinable,
-	openCount,
-	splitInDraft,
-} from './lib/workspace-ops'
+import { joinable } from './lib/workspace-ops'
+
+type Hint = {
+	label: string
+	left: number
+	top: number
+	width: number
+	height: number
+}
 
 function App() {
-	const [ws, setWs] = useState<Workspace | null>(null)
-	const [sets, setSets] = useState<SetInfo[]>([])
-	const [root, setRoot] = useState('')
 	const [error, setError] = useState('')
 	const [toast, setToast] = useState('')
-	const [bump, setBump] = useState(0)
-	const [activeItem, setActiveItem] = useState<GridItem | null>(null)
-	const activeAsset = activeItem?.id ?? null
-	const [focusId, setFocusId] = useState<string | null>(null)
-	const [maxId, setMaxId] = useState<string | null>(null)
-	const [hint, setHint] = useState<{
-		label: string
-		left: number
-		top: number
-		width: number
-		height: number
-	} | null>(null)
-	const [editing, setEditing] = useState<Editing | null>(null)
-	const [delUuid, setDelUuid] = useState<string | null>(null)
 	const [text, setText] = useState('')
 	const [minRating, setMinRating] = useState(0)
 	const [summary, setSummary] = useState('')
+	const [editing, setEditing] = useState<Editing | null>(null)
+	const [delUuid, setDelUuid] = useState<string | null>(null)
+	const [hint, setHint] = useState<Hint | null>(null)
 	const searchRef = useRef<HTMLInputElement | null>(null)
-	const wsRef = useRef<Workspace | null>(null)
-	const saveTimer = useRef<number | null>(null)
-	const flashTimer = useRef<number | null>(null)
 	const renameRef = useRef<HTMLInputElement | null>(null)
 	const summaryRef = useRef<HTMLTextAreaElement | null>(null)
+	const flashTimer = useRef<number | null>(null)
+	const workspaceRef = useRef<HTMLDivElement | null>(null)
 
-	wsRef.current = ws
+	const onError = useCallback((e: unknown) => setError(String(e)), [])
 
 	const flash = useCallback((message: string) => {
 		setToast(message)
@@ -58,35 +52,36 @@ function App() {
 		flashTimer.current = window.setTimeout(() => setToast(''), 2000)
 	}, [])
 
-	const refreshSets = useCallback(async () => {
-		try {
-			setSets(await invoke<SetInfo[]>('list_sets'))
-		} catch (e) {
-			setError(String(e))
-		}
-	}, [])
+	const {
+		ws,
+		mutate,
+		wsRef,
+		focusId,
+		setFocusId,
+		maxId,
+		setMaxId,
+		assignSet,
+		splitArea,
+		closeArea,
+		dockInto,
+		joinInto,
+		applyPreset,
+	} = useWorkspace({ flash, onError })
 
-	useEffect(() => {
-		invoke<Workspace>('load_workspace')
-			.then((loaded) => {
-				setWs(loaded)
-				const first = loaded.areas.find((a) => a.view === GRID)
-				setFocusId(first?.id ?? loaded.areas[0]?.id ?? null)
-			})
-			.catch((e) => setError(String(e)))
-		refreshSets()
-	}, [refreshSets])
-
-	// Persist the layout whenever it changes (local settings, never `.assetx.jsonl`).
-	useEffect(() => {
-		if (!ws) return
-		if (saveTimer.current) window.clearTimeout(saveTimer.current)
-		saveTimer.current = window.setTimeout(() => {
-			invoke('save_workspace', { workspace: ws }).catch((e) =>
-				setError(String(e)),
-			)
-		}, 300)
-	}, [ws])
+	const {
+		sets,
+		refreshSets,
+		activeItem,
+		setActiveItem,
+		activeAsset,
+		bump,
+		bumpGrids,
+		rate,
+		flag,
+		editSummary,
+		renameSet,
+		removeSet: dropSet,
+	} = useLibrary({ onError })
 
 	const ast = useMemo(() => {
 		const parts: Record<string, unknown>[] = []
@@ -97,19 +92,6 @@ function App() {
 		if (parts.length === 0) return null
 		return parts.length === 1 ? parts[0] : { and: parts }
 	}, [text, minRating])
-
-	const mutate = useCallback((fn: (draft: Workspace) => void) => {
-		setWs((prev) => {
-			if (!prev) return prev
-			const next: Workspace = {
-				...prev,
-				preset: 'mine',
-				areas: prev.areas.map((a) => ({ ...a, state: { ...a.state } })),
-			}
-			fn(next)
-			return next
-		})
-	}, [])
 
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => {
@@ -127,7 +109,7 @@ function App() {
 		}
 		window.addEventListener('keydown', onKey)
 		return () => window.removeEventListener('keydown', onKey)
-	}, [])
+	}, [setFocusId, setMaxId])
 
 	// Rating and flag shortcuts on the selected asset: 1-5 stars, P pick, X reject, 0 clear.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: rate/flag close over the current selection.
@@ -152,212 +134,18 @@ function App() {
 		return () => window.removeEventListener('keydown', onKey)
 	}, [activeItem])
 
-	function assignSet(uuid: string | null, multi: boolean) {
-		mutate((draft) => {
-			const grids = draft.areas.filter((a) => a.view === GRID)
-			if (!grids.length) return
-			const target = grids.find((a) => a.id === focusId) ?? grids[0]
-			if (uuid === null) {
-				target.state.set = null
-				return
-			}
-			if (!multi) {
-				target.state.set = uuid
-				return
-			}
-			const other = grids.find((a) => a.id !== target.id)
-			if (!other) {
-				flash('Split a grid area first (drag its corner) to compare two sets')
-				return
-			}
-			if (target.state.set === uuid) {
-				target.state.set = other.state.set ?? null
-				other.state.set = uuid
-				return
-			}
-			other.state.set = uuid
-		})
-	}
-
-	function splitArea(id: string, axis: 'v' | 'h', ratio: number) {
-		mutate((draft) => {
-			const src = draft.areas.find((a) => a.id === id)
-			if (!src) return
-			const s = axis === 'v' ? 'w' : 'h'
-			const min = MIN
-			if (src[s] < 2 * min) return
-			const first = Math.round(
-				Math.max(min, Math.min(src[s] - min, src[s] * ratio)),
-			)
-			const copy: Area = {
-				...src,
-				id: `a${openCount()}`,
-				state: { ...src.state },
-			}
-			if (axis === 'v') {
-				copy.x = src.x + first
-				copy.w = src.w - first
-				src.w = first
-			} else {
-				copy.y = src.y + first
-				copy.h = src.h - first
-				src.h = first
-			}
-			draft.areas.push(copy)
-		})
-	}
-
-	function closeArea(id: string) {
-		mutate((draft) => {
-			if (draft.areas.length <= 1) return
-			const idx = draft.areas.findIndex((a) => a.id === id)
-			if (idx < 0) return
-			const gone = draft.areas[idx]
-			const neighbor =
-				draft.areas.find(
-					(b) =>
-						b.id !== id &&
-						b.y === gone.y &&
-						b.h === gone.h &&
-						(b.x + b.w === gone.x || gone.x + gone.w === b.x),
-				) ??
-				draft.areas.find(
-					(b) =>
-						b.id !== id &&
-						b.x === gone.x &&
-						b.w === gone.w &&
-						(b.y + b.h === gone.y || gone.y + gone.h === b.y),
-				)
-			if (neighbor) {
-				if (neighbor.x + neighbor.w === gone.x) {
-					neighbor.w += gone.w
-				} else if (gone.x + gone.w === neighbor.x) {
-					neighbor.x = gone.x
-					neighbor.w += gone.w
-				} else if (neighbor.y + neighbor.h === gone.y) {
-					neighbor.h += gone.h
-				} else {
-					neighbor.y = gone.y
-					neighbor.h += gone.h
-				}
-			}
-			draft.areas = draft.areas.filter((a) => a.id !== id)
-		})
-		if (maxId === id) setMaxId(null)
-	}
-
-	function applyPreset(name: string) {
-		if (name === 'browse' || name === 'cull' || name === 'ver') {
-			pickPreset(name)
-			return
-		}
-		if (name === 'browse' || name === 'cull') {
-			invoke<Workspace>('load_workspace')
-				.catch(() => null)
-				.then(() => {
-					// Presets keep the currently selected sets, in order.
-					mutate((draft) => {
-						const current = draft.areas
-							.filter((a) => a.view === GRID)
-							.map((a) => a.state.set ?? null)
-						const template =
-							name === 'cull'
-								? {
-										ver: 1,
-										preset: 'cull',
-										areas: [
-											{
-												id: 'left',
-												view: GRID,
-												x: 0,
-												y: 0,
-												w: 500,
-												h: 1000,
-												state: { set: current[0] ?? null, mode: 'square' },
-											},
-											{
-												id: 'right',
-												view: GRID,
-												x: 500,
-												y: 0,
-												w: 500,
-												h: 1000,
-												state: { set: current[1] ?? null, mode: 'waterfall' },
-											},
-										],
-									}
-								: {
-										ver: 1,
-										preset: 'browse',
-										areas: [
-											{
-												id: 'sets',
-												view: SETS,
-												x: 0,
-												y: 0,
-												w: 200,
-												h: 1000,
-												state: {},
-											},
-											{
-												id: 'grid',
-												view: GRID,
-												x: 200,
-												y: 0,
-												w: 800,
-												h: 1000,
-												state: { set: current[0] ?? null, mode: 'waterfall' },
-											},
-										],
-									}
-						draft.preset = template.preset
-						draft.areas = template.areas as Area[]
-					})
-					setMaxId(null)
-				})
-		}
-	}
-
-	async function pickPreset(name: string) {
-		try {
-			const p = await invoke<Workspace>('preset_workspace', { name })
-			mutate((draft) => {
-				const current = draft.areas
-					.filter((a) => a.view === GRID)
-					.map((a) => a.state.set ?? null)
-				let i = 0
-				for (const a of p.areas) {
-					if (a.view === GRID) {
-						a.state = { ...a.state, set: current[i] ?? null }
-						i += 1
-					}
-				}
-				draft.preset = p.preset
-				draft.areas = p.areas
-			})
-			setMaxId(null)
-		} catch (e) {
-			setError(String(e))
-		}
-	}
-
-	async function scan() {
+	/** Adds a folder to the library: scanning it registers the folder as an asset set. */
+	async function addFolder(path: string) {
 		setError('')
 		try {
-			const s = await invoke<{
-				files_seen: number
-				added: number
-				moved: number
-				edited: number
-				thumbs_generated: number
-			}>('scan_library', { root })
+			const s = await api.scanLibrary(path)
 			setSummary(
 				`Seen ${s.files_seen} · added ${s.added} · moved ${s.moved} · edited ${s.edited} · thumbs ${s.thumbs_generated}`,
 			)
 			await refreshSets()
-			setBump((v) => v + 1)
+			bumpGrids()
 		} catch (e) {
-			setError(String(e))
+			onError(e)
 		}
 	}
 
@@ -365,67 +153,28 @@ function App() {
 		if (!editing) return
 		const { kind, uuid, value } = editing
 		setEditing(null)
-		try {
-			if (kind === 'summary')
-				await invoke('edit_summary', { uuid, summary: value })
-			else await invoke('rename_set', { uuid, name: value })
-			await refreshSets()
-			setBump((v) => v + 1)
-		} catch (e) {
-			setError(String(e))
-		}
+		if (kind === 'summary') await editSummary(uuid, value)
+		else await renameSet(uuid, value)
 	}
 
 	async function exportJsonl() {
 		try {
-			const r = await invoke<{ folders: number; assets: number }>(
-				'export_library',
-			)
+			const r = await api.exportLibrary()
 			flash(`Exported ${r.folders} folders, ${r.assets} assets`)
 		} catch (e) {
-			setError(String(e))
+			onError(e)
 		}
 	}
-
-	async function rate(value: number) {
-		if (!activeAsset) return
-		try {
-			await invoke('rate_assets', { ids: [activeAsset], rating: value })
-			setActiveItem((prev) => (prev ? { ...prev, rating: value } : prev))
-			setBump((v) => v + 1)
-		} catch (e) {
-			setError(String(e))
-		}
-	}
-
-	async function flag(value: string) {
-		if (!activeAsset) return
-		try {
-			await invoke('flag_assets', { ids: [activeAsset], flag: value })
-			setActiveItem((prev) => (prev ? { ...prev, flag: value } : prev))
-			setBump((v) => v + 1)
-		} catch (e) {
-			setError(String(e))
-		}
-	}
-
-	const workspaceRef = useRef<HTMLDivElement | null>(null)
 
 	async function removeSet(uuid: string) {
-		try {
-			await invoke('remove_set', { uuid })
-			setDelUuid(null)
-			mutate((draft) => {
-				for (const a of draft.areas) {
-					if (a.state.set === uuid) a.state.set = null
-				}
-			})
-			await refreshSets()
-			setBump((v) => v + 1)
-			flash('Asset set removed from the library')
-		} catch (e) {
-			setError(String(e))
-		}
+		await dropSet(uuid)
+		setDelUuid(null)
+		mutate((draft) => {
+			for (const a of draft.areas) {
+				if (a.state.set === uuid) a.state.set = null
+			}
+		})
+		flash('Asset set removed from the library')
 	}
 
 	function startSplitter(line: Line, e: React.PointerEvent) {
@@ -496,59 +245,6 @@ function App() {
 		const keys = Object.keys(d) as ('l' | 'r' | 't' | 'b')[]
 		const best = keys.sort((p, q) => d[p] - d[q])[0]
 		return d[best] < 0.28 ? best : 'c'
-	}
-
-	function dockInto(
-		srcId: string,
-		targetId: string,
-		zone: 'l' | 'r' | 't' | 'b' | 'c',
-	) {
-		if (srcId === targetId) return
-		mutate((draft) => {
-			const src = draft.areas.find((a) => a.id === srcId)
-			const target = draft.areas.find((a) => a.id === targetId)
-			if (!src || !target) return
-			if (zone === 'c') {
-				const me = { view: src.view, state: src.state }
-				src.view = target.view
-				src.state = target.state
-				target.view = me.view
-				target.state = me.state
-				return
-			}
-			const axis: 'v' | 'h' = zone === 'l' || zone === 'r' ? 'v' : 'h'
-			if (target[axis === 'v' ? 'w' : 'h'] < 2 * MIN) return
-			const me = { view: src.view, state: src.state }
-			closeInDraft(draft, srcId)
-			const t = draft.areas.find((a) => a.id === targetId)
-			if (!t) return
-			const n = splitInDraft(draft, targetId, axis)
-			if (!n) return
-			if (zone === 'l' || zone === 't') {
-				const them = { view: t.view, state: t.state }
-				t.view = me.view
-				t.state = me.state
-				n.view = them.view
-				n.state = them.state
-			} else {
-				n.view = me.view
-				n.state = me.state
-			}
-		})
-	}
-
-	function joinInto(id: string, otherId: string) {
-		mutate((draft) => {
-			const a = draft.areas.find((x) => x.id === id)
-			const b = draft.areas.find((x) => x.id === otherId)
-			if (!a || !b) return
-			const x = Math.min(a.x, b.x)
-			const y = Math.min(a.y, b.y)
-			const w = Math.max(a.x + a.w, b.x + b.w) - x
-			const h = Math.max(a.y + a.h, b.y + b.h) - y
-			Object.assign(a, { x, y, w, h })
-			draft.areas = draft.areas.filter((z) => z.id !== otherId)
-		})
 	}
 
 	function startHeaderDrag(id: string, e: React.PointerEvent) {
@@ -667,6 +363,10 @@ function App() {
 
 	const lines = maxId ? [] : splitLines(ws.areas)
 	const shown = maxId ? ws.areas.filter((a) => a.id === maxId) : ws.areas
+	const gridSet = ws.areas.find((a) => a.view === GRID)?.state.set ?? null
+	const usedSets = ws.areas
+		.filter((a) => a.state.set)
+		.map((a) => a.state.set as string)
 
 	return (
 		<main className="app">
@@ -691,7 +391,6 @@ function App() {
 								height: `${area.h / 10}%`,
 							}
 					if (area.view === SETS) {
-						const grid = ws.areas.find((a) => a.view === GRID)
 						return (
 							<div key={area.id} style={style} className="area-wrap">
 								<PaneShell
@@ -712,103 +411,20 @@ function App() {
 										setMaxId(maxId === area.id ? null : area.id)
 									}
 								>
-									<div className="sets">
-										<div className="set-add">
-											<input
-												value={root}
-												onChange={(e) => setRoot(e.target.value)}
-												onKeyDown={(e) => {
-													if (e.key === 'Enter') scan()
-												}}
-												placeholder="Add folder path"
-											/>
-											<button type="button" onClick={scan}>
-												Add
-											</button>
-										</div>
-										<button
-											type="button"
-											className={`set ${!grid?.state.set ? 'on' : ''}`}
-											onClick={() => assignSet(null, false)}
-										>
-											<span className="set-name">All assets</span>
-										</button>
-										{sets.map((s) => {
-											const renaming =
-												editing?.kind === 'rename' && editing.uuid === s.uuid
-											const on = ws.areas.some((a) => a.state.set === s.uuid)
-											return (
-												<div key={s.uuid} className={`set ${on ? 'on' : ''}`}>
-													{renaming ? (
-														<input
-															ref={renameRef}
-															value={editing.value}
-															onChange={(e) =>
-																setEditing({
-																	...editing,
-																	value: e.target.value,
-																})
-															}
-															onBlur={submitEdit}
-															onKeyDown={(e) => {
-																if (e.key === 'Enter') submitEdit()
-																if (e.key === 'Escape') setEditing(null)
-															}}
-														/>
-													) : (
-														<button
-															type="button"
-															className="set-pick"
-															onClick={(e) =>
-																assignSet(s.uuid, e.ctrlKey || e.metaKey)
-															}
-														>
-															<span className="set-name">
-																{s.name}{' '}
-																<span className="count">{s.count}</span>
-															</span>
-														</button>
-													)}
-													{on && (
-														<div className="set-summary">
-															{s.summary || 'No summary yet.'}
-														</div>
-													)}
-													{on && !renaming && (
-														<div className="set-actions">
-															<button
-																type="button"
-																onClick={() => {
-																	setEditing({
-																		kind: 'rename',
-																		uuid: s.uuid,
-																		value: s.name,
-																	})
-																	requestAnimationFrame(() => {
-																		renameRef.current?.focus()
-																		renameRef.current?.select()
-																	})
-																}}
-															>
-																Rename
-															</button>
-															<button
-																type="button"
-																onClick={() => {
-																	if (delUuid === s.uuid) void removeSet(s.uuid)
-																	else setDelUuid(s.uuid)
-																}}
-															>
-																{delUuid === s.uuid
-																	? 'Confirm delete'
-																	: 'Delete'}
-															</button>
-														</div>
-													)}
-												</div>
-											)
-										})}
-									</div>
+									<SetsPane
+										sets={sets}
+										activeSet={gridSet}
+										usedSets={usedSets}
+										editing={editing}
+										delUuid={delUuid}
+										renameRef={renameRef}
+										onEditingChange={setEditing}
+										onSubmitEdit={submitEdit}
+										onPick={(uuid, multi) => assignSet(uuid, multi)}
+										onAddFolder={addFolder}
+										onDelete={removeSet}
+										onDelUuidChange={setDelUuid}
+									/>
 								</PaneShell>
 								{['tl', 'bl', 'br'].map((pos) => (
 									<button

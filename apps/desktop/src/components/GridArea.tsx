@@ -1,6 +1,6 @@
-import { invoke } from '@tauri-apps/api/core'
 import type * as React from 'react'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { api } from '../lib/api'
 import { firstVisible, layout, OVERSCAN } from '../lib/geometry'
 import { ICONS, Icon } from '../lib/icons'
 import { baseName } from '../lib/paths'
@@ -58,7 +58,7 @@ export function GridArea({
 	useEffect(() => {
 		let alive = true
 		void bump
-		invoke<GridItem[]>('search_assets', { query, set: setId }).then((rows) => {
+		api.searchAssets(query, setId).then((rows) => {
 			if (alive) setItems(rows)
 		})
 		return () => {
