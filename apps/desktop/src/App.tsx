@@ -1,7 +1,6 @@
-// Composition root: it wires the workspace + library hooks to the panes and owns
-// the pointer gestures (titlebar dock/swap, corner split/merge, edge resize).
+// Composition root: it wires the hooks to the panes, owns the pane placement
+// and the modal dialogs; pointer gestures live in `hooks/useGestures`.
 
-import type * as React from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import './App.css'
 import { GridArea } from './components/GridArea'
@@ -13,21 +12,13 @@ import {
 } from './components/panes'
 import { SetsPane } from './components/SetsPane'
 import { Titlebar } from './components/Titlebar'
+import { type Hint, useGestures } from './hooks/useGestures'
 import { useLibrary } from './hooks/useLibrary'
 import { useWorkspace } from './hooks/useWorkspace'
 import { api } from './lib/api'
-import { type Line, MIN, splitLines } from './lib/geometry'
-import type { Area, Editing } from './lib/types'
+import { splitLines } from './lib/geometry'
+import type { Editing } from './lib/types'
 import { FILTER, GRID, META, PREVIEW, REL, SETS, SIMILAR } from './lib/views'
-import { joinable } from './lib/workspace-ops'
-
-type Hint = {
-	label: string
-	left: number
-	top: number
-	width: number
-	height: number
-}
 
 function App() {
 	const [error, setError] = useState('')
@@ -166,6 +157,27 @@ function App() {
 		}
 	}
 
+	/** Refresh index: rescan every registered asset set folder. */
+	async function refreshIndex() {
+		setError('')
+		try {
+			let seen = 0
+			let added = 0
+			for (const s of sets) {
+				const r = await api.scanLibrary(s.path)
+				seen += r.files_seen
+				added += r.added
+			}
+			setSummary(
+				`Rescanned ${sets.length} folders · seen ${seen} · added ${added}`,
+			)
+			await refreshSets()
+			bumpGrids()
+		} catch (e) {
+			onError(e)
+		}
+	}
+
 	async function removeSet(uuid: string) {
 		await dropSet(uuid)
 		setDelUuid(null)
@@ -177,181 +189,15 @@ function App() {
 		flash('Asset set removed from the library')
 	}
 
-	function startSplitter(line: Line, e: React.PointerEvent) {
-		e.preventDefault()
-		const box = workspaceRef.current?.getBoundingClientRect()
-		if (!box) return
-		const size = line.axis === 'v' ? box.width : box.height
-		const p = line.axis === 'v' ? 'x' : 'y'
-		const s = line.axis === 'v' ? 'w' : 'h'
-		const min = (MIN * 1000) / size
-		const lo = Math.max(...line.before.map((a) => a[p] + min))
-		const hi = Math.min(...line.after.map((a) => a[p] + a[s] - min))
-		if (lo > hi) return
-		const move = (ev: PointerEvent) => {
-			const pos =
-				line.axis === 'v' ? ev.clientX - box.left : ev.clientY - box.top
-			const v = Math.round(Math.max(lo, Math.min(hi, (pos * 1000) / size)))
-			mutate((draft) => {
-				for (const a of draft.areas) {
-					if (line.before.some((b) => b.id === a.id)) a[s] = v - a[p]
-					else if (line.after.some((b) => b.id === a.id)) {
-						a[s] += a[p] - v
-						a[p] = v
-					}
-				}
-			})
-		}
-		const up = () => {
-			window.removeEventListener('pointermove', move)
-			window.removeEventListener('pointerup', up)
-		}
-		window.addEventListener('pointermove', move)
-		window.addEventListener('pointerup', up)
-	}
-
-	function rectPx(a: Area, box: DOMRect) {
-		return {
-			left: (a.x / 1000) * box.width,
-			top: (a.y / 1000) * box.height,
-			width: (a.w / 1000) * box.width,
-			height: (a.h / 1000) * box.height,
-		}
-	}
-
-	function areaAt(x: number, y: number): Area | null {
-		const box = workspaceRef.current?.getBoundingClientRect()
-		if (!box || !wsRef.current) return null
-		const mx = ((x - box.left) * 1000) / box.width
-		const my = ((y - box.top) * 1000) / box.height
-		if (mx < 0 || my < 0 || mx > 1000 || my > 1000) return null
-		return (
-			wsRef.current.areas.find(
-				(a) => mx >= a.x && mx <= a.x + a.w && my >= a.y && my <= a.y + a.h,
-			) ?? null
-		)
-	}
-
-	function zoneAt(
-		a: Area,
-		x: number,
-		y: number,
-		box: DOMRect,
-	): 'l' | 'r' | 't' | 'b' | 'c' {
-		const r = rectPx(a, box)
-		const rx = (x - box.left - r.left) / r.width
-		const ry = (y - box.top - r.top) / r.height
-		const d = { l: rx, r: 1 - rx, t: ry, b: 1 - ry }
-		const keys = Object.keys(d) as ('l' | 'r' | 't' | 'b')[]
-		const best = keys.sort((p, q) => d[p] - d[q])[0]
-		return d[best] < 0.28 ? best : 'c'
-	}
-
-	function startHeaderDrag(id: string, e: React.PointerEvent) {
-		const el = e.target as HTMLElement
-		if (el.closest('select,button,input,textarea')) return
-		e.preventDefault()
-		const box = workspaceRef.current?.getBoundingClientRect()
-		if (!box) return
-		const sx = e.clientX
-		const sy = e.clientY
-		let act: (() => void) | null = null
-		const move = (ev: PointerEvent) => {
-			act = null
-			if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 6) {
-				setHint(null)
-				return
-			}
-			const o = areaAt(ev.clientX, ev.clientY)
-			if (!o || o.id === id) {
-				setHint(null)
-				return
-			}
-			const z = zoneAt(o, ev.clientX, ev.clientY, box)
-			const r = rectPx(o, box)
-			if (z === 'c') {
-				setHint({ label: 'Swap', ...r })
-				act = () => dockInto(id, o.id, 'c')
-				return
-			}
-			const v = z === 'l' || z === 'r'
-			setHint({
-				label: 'Dock',
-				left: r.left + (z === 'r' ? r.width / 2 : 0),
-				top: r.top + (z === 'b' ? r.height / 2 : 0),
-				width: v ? r.width / 2 : r.width,
-				height: v ? r.height : r.height / 2,
-			})
-			act = () => dockInto(id, o.id, z)
-		}
-		const up = () => {
-			window.removeEventListener('pointermove', move)
-			window.removeEventListener('pointerup', up)
-			setHint(null)
-			act?.()
-		}
-		window.addEventListener('pointermove', move)
-		window.addEventListener('pointerup', up)
-	}
-
-	function startCorner(id: string, e: React.PointerEvent) {
-		e.preventDefault()
-		e.stopPropagation()
-		const box = workspaceRef.current?.getBoundingClientRect()
-		if (!box) return
-		const sx = e.clientX
-		const sy = e.clientY
-		let act: (() => void) | null = null
-		const move = (ev: PointerEvent) => {
-			act = null
-			setHint(null)
-			const src = wsRef.current?.areas.find((a) => a.id === id)
-			if (!src) return
-			const other = areaAt(ev.clientX, ev.clientY)
-			if (!other) return
-			if (other.id !== id) {
-				if (joinable(src, other)) {
-					setHint({ label: 'Merge', ...rectPx(other, box) })
-					act = () => joinInto(id, other.id)
-				}
-				return
-			}
-			const dx = Math.abs(ev.clientX - sx)
-			const dy = Math.abs(ev.clientY - sy)
-			if (Math.max(dx, dy) < 24) return
-			const axis: 'v' | 'h' = dx > dy ? 'v' : 'h'
-			const r = rectPx(src, box)
-			if (axis === 'v') {
-				const ratio = (ev.clientX - box.left - r.left) / r.width
-				setHint({
-					label: '',
-					left: ev.clientX - box.left - 1,
-					top: r.top,
-					width: 3,
-					height: r.height,
-				})
-				act = () => splitArea(id, 'v', ratio)
-			} else {
-				const ratio = (ev.clientY - box.top - r.top) / r.height
-				setHint({
-					label: '',
-					left: r.left,
-					top: ev.clientY - box.top - 1,
-					width: r.width,
-					height: 3,
-				})
-				act = () => splitArea(id, 'h', ratio)
-			}
-		}
-		const up = () => {
-			window.removeEventListener('pointermove', move)
-			window.removeEventListener('pointerup', up)
-			setHint(null)
-			act?.()
-		}
-		window.addEventListener('pointermove', move)
-		window.addEventListener('pointerup', up)
-	}
+	const { startSplitter, startHeaderDrag, startCorner } = useGestures({
+		wsRef,
+		boxRef: workspaceRef,
+		mutate,
+		splitArea,
+		dockInto,
+		joinInto,
+		setHint,
+	})
 
 	if (!ws) {
 		return (
@@ -373,6 +219,7 @@ function App() {
 			<Titlebar
 				preset={ws.preset}
 				onPreset={applyPreset}
+				onRefresh={refreshIndex}
 				onExport={exportJsonl}
 				text={text}
 				onText={setText}

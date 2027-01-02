@@ -1,5 +1,6 @@
-// Asset sets pane: add a folder, pick a set, rename it, remove it from the
-// library. Editing a summary lives in the grid pane's summary card.
+// Asset sets pane: the folder list plus add / rename / remove. Adding a folder
+// opens a dialog from the "+" bar under the list; editing a summary lives in
+// the grid pane's summary card.
 
 import type * as React from 'react'
 import { useState } from 'react'
@@ -36,104 +37,144 @@ export function SetsPane({
 	onDelete,
 	onDelUuidChange,
 }: SetsPaneProps) {
+	const [adding, setAdding] = useState(false)
 	const [path, setPath] = useState('')
 
-	function add() {
+	function submitAdd() {
 		const value = path.trim()
 		if (!value) return
 		onAddFolder(value)
 		setPath('')
+		setAdding(false)
 	}
 
 	return (
-		<div className="sets">
-			<div className="set-add">
-				<input
-					value={path}
-					onChange={(e) => setPath(e.target.value)}
-					onKeyDown={(e) => {
-						if (e.key === 'Enter') add()
-					}}
-					placeholder="Add folder path"
-				/>
-				<button type="button" onClick={add}>
-					Add
+		<>
+			<div className="sets">
+				<button
+					type="button"
+					className={`set ${!activeSet ? 'on' : ''}`}
+					onClick={() => onPick(null, false)}
+				>
+					<span className="set-name">All assets</span>
 				</button>
+				{sets.map((s) => {
+					const renamed =
+						editing?.kind === 'rename' && editing.uuid === s.uuid
+							? editing
+							: null
+					const on = usedSets.includes(s.uuid)
+					return (
+						<div key={s.uuid} className={`set ${on ? 'on' : ''}`}>
+							{renamed ? (
+								<input
+									ref={renameRef}
+									value={renamed.value}
+									onChange={(e) =>
+										onEditingChange({ ...renamed, value: e.target.value })
+									}
+									onBlur={onSubmitEdit}
+									onKeyDown={(e) => {
+										if (e.key === 'Enter') onSubmitEdit()
+										if (e.key === 'Escape') onEditingChange(null)
+									}}
+								/>
+							) : (
+								<button
+									type="button"
+									className="set-pick"
+									onClick={(e) => onPick(s.uuid, e.ctrlKey || e.metaKey)}
+								>
+									<span className="set-name">
+										{s.name} <span className="count">{s.count}</span>
+									</span>
+								</button>
+							)}
+							{on && (
+								<div className="set-summary">
+									{s.summary || 'No summary yet.'}
+								</div>
+							)}
+							{on && !renamed && (
+								<div className="set-actions">
+									<button
+										type="button"
+										onClick={() => {
+											onEditingChange({
+												kind: 'rename',
+												uuid: s.uuid,
+												value: s.name,
+											})
+											requestAnimationFrame(() => {
+												renameRef.current?.focus()
+												renameRef.current?.select()
+											})
+										}}
+									>
+										Rename
+									</button>
+									<button
+										type="button"
+										onClick={() => {
+											if (delUuid === s.uuid) onDelete(s.uuid)
+											else onDelUuidChange(s.uuid)
+										}}
+									>
+										{delUuid === s.uuid ? 'Confirm delete' : 'Delete'}
+									</button>
+								</div>
+							)}
+						</div>
+					)
+				})}
 			</div>
 			<button
 				type="button"
-				className={`set ${!activeSet ? 'on' : ''}`}
-				onClick={() => onPick(null, false)}
+				className="set-add-bar"
+				title="Add folder to the library"
+				onClick={() => setAdding(true)}
 			>
-				<span className="set-name">All assets</span>
+				<svg className="ico" viewBox="0 0 16 16" aria-hidden="true">
+					<path d="M8 3v10M3 8h10" />
+				</svg>
+				Add folder
 			</button>
-			{sets.map((s) => {
-				const renamed =
-					editing?.kind === 'rename' && editing.uuid === s.uuid ? editing : null
-				const on = usedSets.includes(s.uuid)
-				return (
-					<div key={s.uuid} className={`set ${on ? 'on' : ''}`}>
-						{renamed ? (
-							<input
-								ref={renameRef}
-								value={renamed.value}
-								onChange={(e) =>
-									onEditingChange({ ...renamed, value: e.target.value })
-								}
-								onBlur={onSubmitEdit}
-								onKeyDown={(e) => {
-									if (e.key === 'Enter') onSubmitEdit()
-									if (e.key === 'Escape') onEditingChange(null)
-								}}
-							/>
-						) : (
-							<button
-								type="button"
-								className="set-pick"
-								onClick={(e) => onPick(s.uuid, e.ctrlKey || e.metaKey)}
-							>
-								<span className="set-name">
-									{s.name} <span className="count">{s.count}</span>
-								</span>
+			{adding && (
+				// biome-ignore lint/a11y/noStaticElementInteractions: clicking the backdrop closes the dialog.
+				<div className="overlay" onClick={() => setAdding(false)}>
+					<div
+						className="dialog"
+						role="dialog"
+						aria-label="Add folder"
+						onClick={(e) => e.stopPropagation()}
+					>
+						<h3>Add folder</h3>
+						<p className="mute">
+							Scanning a folder registers it as an asset set. Nothing is moved
+							on disk.
+						</p>
+						<input
+							// biome-ignore lint/a11y/noAutofocus: the dialog exists to type this path.
+							autoFocus
+							value={path}
+							onChange={(e) => setPath(e.target.value)}
+							onKeyDown={(e) => {
+								if (e.key === 'Enter') submitAdd()
+								if (e.key === 'Escape') setAdding(false)
+							}}
+							placeholder="Folder path"
+						/>
+						<div className="dialog-actions">
+							<button type="button" onClick={() => setAdding(false)}>
+								Cancel
 							</button>
-						)}
-						{on && (
-							<div className="set-summary">
-								{s.summary || 'No summary yet.'}
-							</div>
-						)}
-						{on && !renamed && (
-							<div className="set-actions">
-								<button
-									type="button"
-									onClick={() => {
-										onEditingChange({
-											kind: 'rename',
-											uuid: s.uuid,
-											value: s.name,
-										})
-										requestAnimationFrame(() => {
-											renameRef.current?.focus()
-											renameRef.current?.select()
-										})
-									}}
-								>
-									Rename
-								</button>
-								<button
-									type="button"
-									onClick={() => {
-										if (delUuid === s.uuid) onDelete(s.uuid)
-										else onDelUuidChange(s.uuid)
-									}}
-								>
-									{delUuid === s.uuid ? 'Confirm delete' : 'Delete'}
-								</button>
-							</div>
-						)}
+							<button type="button" onClick={submitAdd}>
+								Add
+							</button>
+						</div>
 					</div>
-				)
-			})}
-		</div>
+				</div>
+			)}
+		</>
 	)
 }

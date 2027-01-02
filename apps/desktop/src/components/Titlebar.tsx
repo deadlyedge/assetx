@@ -5,6 +5,8 @@ import { ICONS, Icon } from '../lib/icons'
 type TitlebarProps = {
 	preset: string
 	onPreset: (name: string) => void
+	/** Rescan every asset set folder (whitepaper 10.1 "refresh index"). */
+	onRefresh: () => void
 	onExport: () => void
 	text: string
 	onText: (value: string) => void
@@ -12,20 +14,42 @@ type TitlebarProps = {
 	summary: string
 }
 
-/** Custom window chrome (the window runs with `decorations: false`). */
+/**
+ * Single-row topbar that doubles as the window titlebar (whitepaper 10.1):
+ * left = logo, back, forward, refresh, preset, export; middle = global search;
+ * right = tasks & history, minimize, maximize, close. Empty space drags the
+ * window.
+ */
 export function Titlebar({
 	preset,
 	onPreset,
+	onRefresh,
 	onExport,
 	text,
 	onText,
 	searchRef,
 	summary,
 }: TitlebarProps) {
+	function startDrag(e: React.PointerEvent) {
+		if (e.button !== 0) return
+		const el = e.target as HTMLElement
+		if (el.closest('button,input,select,textarea,label')) return
+		void getCurrentWindow().startDragging()
+	}
+
 	return (
-		<header className="bar" data-tauri-drag-region>
+		<header className="bar" data-tauri-drag-region onPointerDown={startDrag}>
 			<div className="bar-left">
 				<span className="logo" />
+				<button type="button" title="Back" disabled>
+					<Icon d={ICONS.back} />
+				</button>
+				<button type="button" title="Forward" disabled>
+					<Icon d={ICONS.fwd} />
+				</button>
+				<button type="button" title="Refresh index" onClick={onRefresh}>
+					<Icon d={ICONS.ref} />
+				</button>
 				<select
 					aria-label="Workspace preset"
 					value={preset}
@@ -54,6 +78,9 @@ export function Titlebar({
 			<div className="bar-right">
 				{summary && <span className="summary">{summary}</span>}
 				<span className="spacer" />
+				<button type="button" title="Tasks & history" disabled>
+					<Icon d={ICONS.clock} />
+				</button>
 				<button
 					type="button"
 					title="Minimize"
