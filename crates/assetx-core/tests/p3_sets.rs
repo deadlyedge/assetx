@@ -208,3 +208,31 @@ fn remove_set_drops_folder_and_orphaned_assets_only() {
         .iter()
         .any(|s| s.name == "sub"));
 }
+
+#[test]
+fn scanning_one_folder_keeps_other_folders_present() {
+    let mut fx = fixture();
+    write_png(&fx.root.join("a.png"), 64, 64, 1);
+    write_png(&fx.root.join("sub/b.png"), 64, 64, 2);
+    scan_root_in(&mut fx.conn, &fx.root, &fx.data_dir).unwrap();
+
+    // "Add folder": scanning a single folder must leave the rest of the library alone.
+    scan_root_in(&mut fx.conn, &fx.root.join("sub"), &fx.data_dir).unwrap();
+
+    let present: i64 = fx
+        .conn
+        .query_row(
+            "SELECT COUNT(*) FROM locations WHERE status = 'present'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(present, 2);
+    let sets = folders::list_sets(&fx.conn).unwrap();
+    let counts: Vec<(&str, i64)> = sets
+        .iter()
+        .map(|s| (s.name.as_str(), s.asset_count))
+        .collect();
+    assert!(counts.contains(&("lib", 1)));
+    assert!(counts.contains(&("sub", 1)));
+}

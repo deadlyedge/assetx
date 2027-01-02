@@ -242,9 +242,16 @@ pub fn scan_root_in(
 
     // Pass B: mark disappeared files as missing and remember them as holes
     // (a hole is where a moved file can land, rule 3).
+    // Only locations inside the scanned root are ours to judge: scanning one
+    // folder (e.g. "add folder") must not mark the rest of the library missing.
+    let root_key = path_key(&root);
+    let root_prefix = format!("{root_key}{}", std::path::MAIN_SEPARATOR);
     let mut holes: HashMap<String, Vec<String>> = HashMap::new();
     let mut newly_missing: Vec<String> = Vec::new();
     for (path, loc) in &existing {
+        if path != &root_key && !path.starts_with(&root_prefix) {
+            continue;
+        }
         if !walked.contains_key(path.as_str()) {
             if loc.status != "missing" {
                 tx.execute(
