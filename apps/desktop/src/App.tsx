@@ -134,6 +134,7 @@ function GridArea({
 	onFocus,
 	onClose,
 	onToggleMax,
+	onHeaderDrag,
 	count,
 }: {
 	area: Area
@@ -148,6 +149,7 @@ function GridArea({
 	onFocus: () => void
 	onClose: () => void
 	onToggleMax: () => void
+	onHeaderDrag: (e: React.PointerEvent) => void
 	count: number
 }) {
 	const setId = area.state.set ?? null
@@ -204,7 +206,7 @@ function GridArea({
 
 	return (
 		<div className={`area ${focused ? 'focus' : ''}`} onPointerDown={onFocus}>
-			<div className="area-head">
+			<div className="area-head" onPointerDown={onHeaderDrag}>
 				<select
 					aria-label="Asset set"
 					value={setId ?? ''}
@@ -280,6 +282,13 @@ function App() {
 	const [activeAsset, setActiveAsset] = useState<string | null>(null)
 	const [focusId, setFocusId] = useState<string | null>(null)
 	const [maxId, setMaxId] = useState<string | null>(null)
+	const [hint, setHint] = useState<{
+		label: string
+		left: number
+		top: number
+		width: number
+		height: number
+	} | null>(null)
 	const [editing, setEditing] = useState<Editing | null>(null)
 	const [text, setText] = useState('')
 	const [minRating, setMinRating] = useState(0)
@@ -645,6 +654,200 @@ function App() {
 		window.addEventListener('pointerup', up)
 	}
 
+	function rectPx(a: Area, box: DOMRect) {
+		return {
+			left: (a.x / 1000) * box.width,
+			top: (a.y / 1000) * box.height,
+			width: (a.w / 1000) * box.width,
+			height: (a.h / 1000) * box.height,
+		}
+	}
+
+	function areaAt(x: number, y: number): Area | null {
+		const box = workspaceRef.current?.getBoundingClientRect()
+		if (!box || !wsRef.current) return null
+		const mx = ((x - box.left) * 1000) / box.width
+		const my = ((y - box.top) * 1000) / box.height
+		if (mx < 0 || my < 0 || mx > 1000 || my > 1000) return null
+		return (
+			wsRef.current.areas.find(
+				(a) => mx >= a.x && mx <= a.x + a.w && my >= a.y && my <= a.y + a.h,
+			) ?? null
+		)
+	}
+
+	function zoneAt(
+		a: Area,
+		x: number,
+		y: number,
+		box: DOMRect,
+	): 'l' | 'r' | 't' | 'b' | 'c' {
+		const r = rectPx(a, box)
+		const rx = (x - box.left - r.left) / r.width
+		const ry = (y - box.top - r.top) / r.height
+		const d = { l: rx, r: 1 - rx, t: ry, b: 1 - ry }
+		const keys = Object.keys(d) as ('l' | 'r' | 't' | 'b')[]
+		const best = keys.sort((p, q) => d[p] - d[q])[0]
+		return d[best] < 0.28 ? best : 'c'
+	}
+
+	function closeInDraft(draft: Workspace, id: string) {
+		if (draft.areas.length <= 1) return
+		const gone = draft.areas.find((a) => a.id === id)
+		if (!gone) return
+		const neighbor =
+			draft.areas.find(
+				(b) =>
+					b.id !== id &&
+					b.y === gone.y &&
+					b.h === gone.h &&
+					(b.x + b.w === gone.x || gone.x + gone.w === b.x),
+			) ??
+			draft.areas.find(
+				(b) =>
+					b.id !== id &&
+					b.x === gone.x &&
+					b.w === gone.w &&
+					(b.y + b.h === gone.y || gone.y + gone.h === b.y),
+			)
+		if (neighbor) {
+			if (neighbor.x + neighbor.w === gone.x) {
+				neighbor.w += gone.w
+			} else if (gone.x + gone.w === neighbor.x) {
+				neighbor.x = gone.x
+				neighbor.w += gone.w
+			} else if (neighbor.y + neighbor.h === gone.y) {
+				neighbor.h += gone.h
+			} else {
+				neighbor.y = gone.y
+				neighbor.h += gone.h
+			}
+		}
+		draft.areas = draft.areas.filter((a) => a.id !== id)
+	}
+
+	function splitInDraft(
+		draft: Workspace,
+		id: string,
+		axis: 'v' | 'h',
+	): Area | null {
+		const src = draft.areas.find((a) => a.id === id)
+		if (!src) return null
+		const s = axis === 'v' ? 'w' : 'h'
+		if (src[s] < 2 * MIN) return null
+		const first = Math.round(src[s] / 2)
+		const copy: Area = {
+			...src,
+			state: { ...src.state },
+			id: `a${openCount()}`,
+		}
+		if (axis === 'v') {
+			copy.x = src.x + first
+			copy.w = src.w - first
+			src.w = first
+		} else {
+			copy.y = src.y + first
+			copy.h = src.h - first
+			src.h = first
+		}
+		draft.areas.push(copy)
+		return copy
+	}
+
+	function openCount() {
+		return `${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`
+	}
+
+	function joinable(a: Area, b: Area) {
+		return (
+			(a.y === b.y &&
+				a.h === b.h &&
+				(a.x + a.w === b.x || b.x + b.w === a.x)) ||
+			(a.x === b.x && a.w === b.w && (a.y + a.h === b.y || b.y + b.h === a.y))
+		)
+	}
+
+	function dockInto(
+		srcId: string,
+		targetId: string,
+		zone: 'l' | 'r' | 't' | 'b' | 'c',
+	) {
+		if (srcId === targetId) return
+		mutate((draft) => {
+			const src = draft.areas.find((a) => a.id === srcId)
+			const target = draft.areas.find((a) => a.id === targetId)
+			if (!src || !target) return
+			if (zone === 'c') {
+				const me = { view: src.view, state: src.state }
+				src.view = target.view
+				src.state = target.state
+				target.view = me.view
+				target.state = me.state
+				return
+			}
+			const axis: 'v' | 'h' = zone === 'l' || zone === 'r' ? 'v' : 'h'
+			if (target[axis === 'v' ? 'w' : 'h'] < 2 * MIN) return
+			const me = { view: src.view, state: src.state }
+			closeInDraft(draft, srcId)
+			const t = draft.areas.find((a) => a.id === targetId)
+			if (!t) return
+			const n = splitInDraft(draft, targetId, axis)
+			if (!n) return
+			if (zone === 'l' || zone === 't') {
+				const them = { view: t.view, state: t.state }
+				t.view = me.view
+				t.state = me.state
+				n.view = them.view
+				n.state = them.state
+			} else {
+				n.view = me.view
+				n.state = me.state
+			}
+		})
+	}
+
+	function joinInto(id: string, otherId: string) {
+		mutate((draft) => {
+			const a = draft.areas.find((x) => x.id === id)
+			const b = draft.areas.find((x) => x.id === otherId)
+			if (!a || !b) return
+			const x = Math.min(a.x, b.x)
+			const y = Math.min(a.y, b.y)
+			const w = Math.max(a.x + a.w, b.x + b.w) - x
+			const h = Math.max(a.y + a.h, b.y + b.h) - y
+			Object.assign(a, { x, y, w, h })
+			draft.areas = draft.areas.filter((z) => z.id !== otherId)
+		})
+	}
+
+	function startHeaderDrag(id: string, e: React.PointerEvent) {
+		const el = e.target as HTMLElement
+		if (el.closest('select,button,input,textarea')) return
+		e.preventDefault()
+		const box = workspaceRef.current?.getBoundingClientRect()
+		if (!box) return
+		const move = (ev: PointerEvent) => {
+			const o = areaAt(ev.clientX, ev.clientY)
+			if (!o || o.id === id) {
+				setHint(null)
+				return
+			}
+			const z = zoneAt(o, ev.clientX, ev.clientY, box)
+			const r = rectPx(o, box)
+			setHint({ label: z === 'c' ? 'Swap' : 'Dock', ...r })
+		}
+		const up = (ev: PointerEvent) => {
+			window.removeEventListener('pointermove', move)
+			window.removeEventListener('pointerup', up)
+			setHint(null)
+			const o = areaAt(ev.clientX, ev.clientY)
+			if (!o || o.id === id) return
+			dockInto(id, o.id, zoneAt(o, ev.clientX, ev.clientY, box))
+		}
+		window.addEventListener('pointermove', move)
+		window.addEventListener('pointerup', up)
+	}
+
 	function startCorner(id: string, e: React.PointerEvent) {
 		e.preventDefault()
 		e.stopPropagation()
@@ -652,16 +855,34 @@ function App() {
 		if (!box) return
 		const startX = e.clientX
 		const startY = e.clientY
+		const move = (ev: PointerEvent) => {
+			const src = wsRef.current?.areas.find((a) => a.id === id)
+			if (!src) return
+			const other = areaAt(ev.clientX, ev.clientY)
+			if (other && other.id !== id && joinable(src, other)) {
+				setHint({ label: 'Merge', ...rectPx(other, box) })
+			} else {
+				setHint(null)
+			}
+		}
 		const up = (ev: PointerEvent) => {
+			window.removeEventListener('pointermove', move)
 			window.removeEventListener('pointerup', up)
+			setHint(null)
+			const src = wsRef.current?.areas.find((a) => a.id === id)
+			if (!src) return
+			const other = areaAt(ev.clientX, ev.clientY)
+			if (other && other.id !== id && joinable(src, other)) {
+				joinInto(id, other.id)
+				return
+			}
 			const dx = ((ev.clientX - startX) * 1000) / box.width
 			const dy = ((ev.clientY - startY) * 1000) / box.height
 			if (Math.max(Math.abs(dx), Math.abs(dy)) < 40) return
-			const src = wsRef.current?.areas.find((a) => a.id === id)
-			if (!src) return
 			if (Math.abs(dx) >= Math.abs(dy)) splitArea(id, 'v', (src.w + dx) / src.w)
 			else splitArea(id, 'h', (src.h + dy) / src.h)
 		}
+		window.addEventListener('pointermove', move)
 		window.addEventListener('pointerup', up)
 	}
 
@@ -764,7 +985,10 @@ function App() {
 								style={style}
 								onPointerDown={() => setFocusId(area.id)}
 							>
-								<div className="area-head">
+								<div
+									className="area-head"
+									onPointerDown={(e) => startHeaderDrag(area.id, e)}
+								>
 									<span className="count">Asset sets</span>
 								</div>
 								<div className="area-scroll sets">
@@ -882,6 +1106,7 @@ function App() {
 								onFocus={() => setFocusId(area.id)}
 								onClose={() => closeArea(area.id)}
 								onToggleMax={() => setMaxId(maxId === area.id ? null : area.id)}
+								onHeaderDrag={(e) => startHeaderDrag(area.id, e)}
 							/>
 							<button
 								type="button"
@@ -912,6 +1137,19 @@ function App() {
 						onPointerDown={(e) => startSplitter(line, e)}
 					/>
 				))}
+				{hint && (
+					<div
+						className="drop-hint"
+						style={{
+							left: hint.left,
+							top: hint.top,
+							width: hint.width,
+							height: hint.height,
+						}}
+					>
+						{hint.label}
+					</div>
+				)}
 			</div>
 			{activeAsset && (
 				<div className="toolbar">
