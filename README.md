@@ -12,7 +12,8 @@ Design docs live in [`docs/whitepaper/`](docs/whitepaper/) (currently v0.6, writ
 - **P2 done**: WebP thumbnails generated in parallel, image dimensions in the index, waterfall grid with virtual scrolling.
 - **P3 done**: asset sets are folders — registration, summaries, rename (renames the directory), two-set compare.
 - **P4 done**: query AST filters, full-text search (trigram FTS5, LIKE fallback under three characters), ratings, flags, tags, facet counts.
-- **Next**: P5 workspace layout, then P6 `.assetx.jsonl` export.
+- **P5 partial**: workspace layout persisted (per-mille rectangle areas, edge resize, corner split, maximize, close, Browse/Cull presets, restore on restart); drag-to-dock / swap / merge are still to do.
+- **Next**: finish P5 drag choreography, then P6 `.assetx.jsonl` export.
 
 ## Design ideas
 

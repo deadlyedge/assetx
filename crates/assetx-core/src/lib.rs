@@ -11,6 +11,7 @@ pub mod grid;
 pub mod query;
 pub mod scan;
 pub mod thumbs;
+pub mod workspace;
 
 pub use folders::{list_sets, rename_set, set_summary, AssetSet, RenameError};
 pub use grid::{list_grid, list_grid_in, GridItem};

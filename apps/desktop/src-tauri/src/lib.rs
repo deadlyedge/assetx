@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use assetx_core::workspace::{self, Workspace};
 use assetx_core::{db, folders, list_grid_in, query, scan_root, GridItem, ScanReport};
 use serde::Serialize;
 use tauri::http::Response;
@@ -182,6 +183,17 @@ fn rename_set(uuid: String, name: String) -> Result<String, String> {
     folders::rename_set(&mut conn, &uuid, &name).map_err(|e| e.to_string())
 }
 
+/// Saved workspace layout (local settings, see whitepaper 10.6).
+#[tauri::command]
+fn load_workspace() -> Workspace {
+    workspace::load(&db::data_dir())
+}
+
+#[tauri::command]
+fn save_workspace(workspace: Workspace) -> Result<(), String> {
+    workspace::save(&db::data_dir(), &workspace).map_err(|e| e.to_string())
+}
+
 fn thumb_response(hex: &str, size: u32) -> Response<Vec<u8>> {
     let hash = format!("blake3:{hex}");
     let file = assetx_core::thumbs::thumb_path(&db::data_dir(), &hash, size);
@@ -228,7 +240,9 @@ pub fn run() {
             rate_assets,
             flag_assets,
             tag_assets_add,
-            list_tags
+            list_tags,
+            load_workspace,
+            save_workspace
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
