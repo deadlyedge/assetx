@@ -16,6 +16,23 @@
 - **中文**用于：设计文档（`docs/whitepaper/`、`docs/references/`）、`GLOSSARY.md`、`docs/adr/`、本文件。
 - 测试数据里的中文（如文件名、标签）不算违反：中文路径与分词需要被测试。
 
+## 前端结构（apps/desktop/src）
+
+界面代码按职责分模块，不要堆回单个 `App.tsx`：
+
+- `App.tsx`：组合根。只放工作区/库状态、IPC 动作、子窗口摆放、对话框与提示；不写纯算法，不放图标路径。
+- `lib/`：不依赖 React（`.tsx` 图标例外），可单测。
+  - `types.ts` 与 Rust DTO 对齐的模型类型；`views.ts` 子窗口插件 id 与下拉标签；`paths.ts` 路径工具。
+  - `geometry.ts` 纯几何：瀑布流排布、虚拟滚动查找、分割线、`MIN` 等常量。
+  - `workspace-ops.ts` 纯工作区变换（关闭/分割/合并/可合并判断），只接受 draft。
+  - `icons.tsx` 原型那套 16px 描边图标。
+- `components/`：宽入深出的 React 组件（props 进、事件出）。
+  - `Titlebar.tsx` 自绘标题栏与窗口按钮；`panes.tsx` 子窗口壳（Blender 风格插件下拉 + 角点/分割由外层负责）与 filter/preview/meta 面板；`GridArea.tsx` 网格子窗口（唯一自己 `invoke` 的组件）。
+- 新增子窗口插件 = 在 `lib/views.ts` 加 id 与标签，在 `components/` 加一个 pane，再在 `App.tsx` 的渲染分支挂上；不要复制头部/角点/分割代码。
+- 手势（拖标题栏停靠/交换、拖角点向内分割或合并、拖边界调整大小）只在 `App.tsx` 一处实现，行为对布局原型负责。
+- 样式集中在 `App.css`，类名沿用布局原型（`.area/.in/.hd/.bd/.set/.chip/.sum` 等）。
+- 改完跑：`cd apps/desktop && bunx tsc --noEmit && bun run build`。
+
 ## Agent skills
 
 ### Issue tracker
