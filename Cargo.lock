@@ -59,6 +59,7 @@ dependencies = [
  "image",
  "rayon",
  "rusqlite",
+ "serde_json",
  "tempfile",
  "time",
  "ulid",

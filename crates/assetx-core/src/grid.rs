@@ -1,4 +1,4 @@
-//! Read model for the asset grid (P2/P3): one row per present location, with the
+//! Read model for the asset grid: one row per present location, with the
 //! dimensions the waterfall needs before any thumbnail is decoded, optionally
 //! filtered to a single asset set.
 
@@ -14,26 +14,31 @@ pub struct GridItem {
     pub width: Option<i64>,
     pub height: Option<i64>,
     pub path: String,
+    pub rating: i64,
+    pub flag: String,
+}
+
+const SELECT: &str = "SELECT a.id, a.content_hash, a.kind, a.width, a.height, l.path, a.rating, a.flag
+         FROM assets a JOIN locations l ON l.asset_id = a.id
+         WHERE l.status = 'present'";
+
+fn row_to_item(r: &rusqlite::Row<'_>) -> rusqlite::Result<GridItem> {
+    Ok(GridItem {
+        id: r.get(0)?,
+        content_hash: r.get(1)?,
+        kind: r.get(2)?,
+        width: r.get(3)?,
+        height: r.get(4)?,
+        path: r.get(5)?,
+        rating: r.get(6)?,
+        flag: r.get(7)?,
+    })
 }
 
 /// All live locations ordered by path.
 pub fn list_grid(conn: &Connection) -> Result<Vec<GridItem>, rusqlite::Error> {
-    let mut stmt = conn.prepare(
-        "SELECT a.id, a.content_hash, a.kind, a.width, a.height, l.path
-         FROM assets a JOIN locations l ON l.asset_id = a.id
-         WHERE l.status = 'present'
-         ORDER BY l.path",
-    )?;
-    let rows = stmt.query_map([], |r| {
-        Ok(GridItem {
-            id: r.get(0)?,
-            content_hash: r.get(1)?,
-            kind: r.get(2)?,
-            width: r.get(3)?,
-            height: r.get(4)?,
-            path: r.get(5)?,
-        })
-    })?;
+    let mut stmt = conn.prepare(&format!("{SELECT} ORDER BY l.path"))?;
+    let rows = stmt.query_map([], row_to_item)?;
     rows.collect()
 }
 

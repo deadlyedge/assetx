@@ -10,7 +10,9 @@ Design docs live in [`docs/whitepaper/`](docs/whitepaper/) (currently v0.6, writ
 
 - **P1 done**: core database, directory scanning, identity rules (rating survives move, rename and in-place edit).
 - **P2 done**: WebP thumbnails generated in parallel, image dimensions in the index, waterfall grid with virtual scrolling.
-- **Next**: P3 asset sets and summaries, two-set comparison.
+- **P3 done**: asset sets are folders — registration, summaries, rename (renames the directory), two-set compare.
+- **P4 done**: query AST filters, full-text search (trigram FTS5, LIKE fallback under three characters), ratings, flags, tags, facet counts.
+- **Next**: P5 workspace layout, then P6 `.assetx.jsonl` export.
 
 ## Design ideas
 

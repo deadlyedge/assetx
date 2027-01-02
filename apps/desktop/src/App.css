@@ -299,3 +299,22 @@ button:hover {
 	padding: 6px 12px;
 	font-size: 13px;
 }
+
+.toolbar {
+	position: fixed;
+	left: 50%;
+	bottom: 12px;
+	transform: translateX(-50%);
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	background: #20232a;
+	border: 1px solid #3a3e46;
+	border-radius: 8px;
+	padding: 6px 10px;
+	font-size: 12px;
+}
+
+.toolbar input {
+	width: 120px;
+}

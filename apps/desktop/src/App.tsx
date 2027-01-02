@@ -84,6 +84,7 @@ type PaneProps = {
 	sets: SetInfo[]
 	square: boolean
 	bump: number
+	query: unknown
 	activeAsset: string | null
 	onPickSet: (uuid: string | null) => void
 	onPickAsset: (id: string) => void
@@ -95,6 +96,7 @@ function Pane({
 	sets,
 	square,
 	bump,
+	query,
 	activeAsset,
 	onPickSet,
 	onPickAsset,
@@ -113,13 +115,13 @@ function Pane({
 		let alive = true
 		// `bump` is the refresh signal after scans, renames and summary edits.
 		void bump
-		invoke<GridItem[]>('list_grid_items', { set: setId }).then((rows) => {
+		invoke<GridItem[]>('search_assets', { query, set: setId }).then((rows) => {
 			if (alive) setItems(rows)
 		})
 		return () => {
 			alive = false
 		}
-	}, [setId, bump])
+	}, [setId, bump, query])
 
 	useEffect(() => {
 		const el = scrollRef.current
@@ -224,6 +226,13 @@ function App() {
 	const [square, setSquare] = useState(false)
 	const [bump, setBump] = useState(0)
 	const [activeAsset, setActiveAsset] = useState<string | null>(null)
+	const [text, setText] = useState('')
+	const [minRating, setMinRating] = useState(0)
+	const [flagFilter, setFlagFilter] = useState('')
+	const [tagFilter, setTagFilter] = useState('')
+	const [tags, setTags] = useState<{ name: string; count: number }[]>([])
+	const [tagInput, setTagInput] = useState('')
+	const searchRef = useRef<HTMLInputElement | null>(null)
 	const [toast, setToast] = useState('')
 	const [editing, setEditing] = useState<Editing | null>(null)
 	const toastTimer = useRef<number | null>(null)
@@ -248,6 +257,74 @@ function App() {
 	useEffect(() => {
 		refreshSets()
 	}, [refreshSets])
+
+	const refreshTags = useCallback(async () => {
+		try {
+			setTags(await invoke<{ name: string; count: number }[]>('list_tags'))
+		} catch (e) {
+			setError(String(e))
+		}
+	}, [])
+
+	useEffect(() => {
+		refreshTags()
+	}, [refreshTags])
+
+	const ast = useMemo(() => {
+		const parts: Record<string, unknown>[] = []
+		if (text.trim())
+			parts.push({ field: 'text', op: 'matches', value: text.trim() })
+		if (minRating > 0)
+			parts.push({ field: 'rating', op: 'gte', value: minRating })
+		if (flagFilter) parts.push({ field: 'flag', op: 'eq', value: flagFilter })
+		if (tagFilter) parts.push({ field: 'tag', op: 'in', value: [tagFilter] })
+		if (parts.length === 0) return null
+		return parts.length === 1 ? parts[0] : { and: parts }
+	}, [text, minRating, flagFilter, tagFilter])
+
+	useEffect(() => {
+		const onKey = (e: KeyboardEvent) => {
+			if (e.ctrlKey && (e.key === 'f' || e.key === 'k')) {
+				e.preventDefault()
+				searchRef.current?.focus()
+			}
+		}
+		window.addEventListener('keydown', onKey)
+		return () => window.removeEventListener('keydown', onKey)
+	}, [])
+
+	async function rate(value: number) {
+		if (!activeAsset) return
+		try {
+			await invoke('rate_assets', { ids: [activeAsset], rating: value })
+			setBump((v) => v + 1)
+		} catch (e) {
+			setError(String(e))
+		}
+	}
+
+	async function flag(value: string) {
+		if (!activeAsset) return
+		try {
+			await invoke('flag_assets', { ids: [activeAsset], flag: value })
+			setBump((v) => v + 1)
+		} catch (e) {
+			setError(String(e))
+		}
+	}
+
+	async function addTag() {
+		const name = tagInput.trim()
+		if (!activeAsset || !name) return
+		setTagInput('')
+		try {
+			await invoke('tag_assets_add', { ids: [activeAsset], tag: name })
+			await refreshTags()
+			setBump((v) => v + 1)
+		} catch (e) {
+			setError(String(e))
+		}
+	}
 
 	async function scan() {
 		setError('')
@@ -317,6 +394,12 @@ function App() {
 						Scan
 					</button>
 				</div>
+				<input
+					ref={searchRef}
+					value={text}
+					onChange={(e) => setText(e.target.value)}
+					placeholder="Search (Ctrl+F)"
+				/>
 				<div className="spacer" />
 				{summary && (
 					<span className="summary">
@@ -325,6 +408,39 @@ function App() {
 						{summary.thumbs_generated}
 					</span>
 				)}
+				<select
+					aria-label="Min rating"
+					value={minRating}
+					onChange={(e) => setMinRating(Number(e.target.value))}
+				>
+					{[0, 1, 2, 3, 4, 5].map((n) => (
+						<option key={n} value={n}>
+							{n === 0 ? 'Any rating' : `${n}+ stars`}
+						</option>
+					))}
+				</select>
+				<select
+					aria-label="Flag"
+					value={flagFilter}
+					onChange={(e) => setFlagFilter(e.target.value)}
+				>
+					<option value="">Any flag</option>
+					<option value="pick">Pick</option>
+					<option value="reject">Reject</option>
+					<option value="none">No flag</option>
+				</select>
+				<select
+					aria-label="Tag"
+					value={tagFilter}
+					onChange={(e) => setTagFilter(e.target.value)}
+				>
+					<option value="">Any tag</option>
+					{tags.map((t) => (
+						<option key={t.name} value={t.name}>
+							{t.name} ({t.count})
+						</option>
+					))}
+				</select>
 				<button type="button" onClick={() => setSquare((v) => !v)}>
 					{square ? 'Waterfall' : 'Square'}
 				</button>
@@ -406,6 +522,7 @@ function App() {
 							sets={sets}
 							square={square}
 							bump={bump}
+							query={ast}
 							activeAsset={activeAsset}
 							onPickSet={(uuid) => pickSet(uuid, false)}
 							onPickAsset={setActiveAsset}
@@ -437,6 +554,33 @@ function App() {
 							</button>
 						</div>
 					</div>
+				</div>
+			)}
+			{activeAsset && (
+				<div className="toolbar">
+					<span>Rating</span>
+					{[0, 1, 2, 3, 4, 5].map((n) => (
+						<button key={n} type="button" onClick={() => rate(n)}>
+							{n}
+						</button>
+					))}
+					<button type="button" onClick={() => flag('pick')}>
+						Pick
+					</button>
+					<button type="button" onClick={() => flag('reject')}>
+						Reject
+					</button>
+					<button type="button" onClick={() => flag('none')}>
+						Clear
+					</button>
+					<input
+						value={tagInput}
+						onChange={(e) => setTagInput(e.target.value)}
+						onKeyDown={(e) => {
+							if (e.key === 'Enter') addTag()
+						}}
+						placeholder="Add tag"
+					/>
 				</div>
 			)}
 			{toast && <div className="toast">{toast}</div>}

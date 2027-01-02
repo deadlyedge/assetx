@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use assetx_core::{db, folders, list_grid_in, scan_root, GridItem, ScanReport};
+use assetx_core::{db, folders, list_grid_in, query, scan_root, GridItem, ScanReport};
 use serde::Serialize;
 use tauri::http::Response;
 
@@ -43,6 +43,8 @@ struct GridItemDto {
     path: String,
     /// Thumbnail URL served by the `assetx` protocol; `None` means placeholder.
     thumb: Option<String>,
+    rating: i64,
+    flag: String,
 }
 
 impl From<GridItem> for GridItemDto {
@@ -69,6 +71,8 @@ impl From<GridItem> for GridItemDto {
             height: g.height,
             path: g.path,
             thumb,
+            rating: g.rating,
+            flag: g.flag,
         }
     }
 }
@@ -96,6 +100,52 @@ struct SetDto {
     path: String,
     summary: String,
     count: i64,
+}
+
+/// Query AST search (plus optional asset-set filter).
+#[tauri::command]
+fn search_assets(
+    query: Option<serde_json::Value>,
+    set: Option<String>,
+) -> Result<Vec<GridItemDto>, String> {
+    let conn = db::open(&db::default_db_path()).map_err(|e| e.to_string())?;
+    let items = assetx_core::search(&conn, query.as_ref(), set.as_deref())
+        .map_err(|e| e.to_string())?;
+    Ok(items.into_iter().map(GridItemDto::from).collect())
+}
+
+#[tauri::command]
+fn rate_assets(ids: Vec<String>, rating: i64) -> Result<(), String> {
+    let conn = db::open(&db::default_db_path()).map_err(|e| e.to_string())?;
+    query::set_rating(&conn, &ids, rating).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn flag_assets(ids: Vec<String>, flag: String) -> Result<(), String> {
+    let conn = db::open(&db::default_db_path()).map_err(|e| e.to_string())?;
+    query::set_flag(&conn, &ids, &flag).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn tag_assets_add(ids: Vec<String>, tag: String) -> Result<(), String> {
+    let conn = db::open(&db::default_db_path()).map_err(|e| e.to_string())?;
+    query::add_tag(&conn, &ids, &tag).map_err(|e| e.to_string())
+}
+
+#[derive(Serialize)]
+struct TagDto {
+    name: String,
+    count: i64,
+}
+
+#[tauri::command]
+fn list_tags() -> Result<Vec<TagDto>, String> {
+    let conn = db::open(&db::default_db_path()).map_err(|e| e.to_string())?;
+    let tags = query::list_tags(&conn).map_err(|e| e.to_string())?;
+    Ok(tags
+        .into_iter()
+        .map(|(name, count)| TagDto { name, count })
+        .collect())
 }
 
 impl From<folders::AssetSet> for SetDto {
@@ -171,9 +221,14 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             scan_library,
             list_grid_items,
+            search_assets,
             list_sets,
             edit_summary,
-            rename_set
+            rename_set,
+            rate_assets,
+            flag_assets,
+            tag_assets_add,
+            list_tags
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

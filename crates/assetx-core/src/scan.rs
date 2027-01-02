@@ -435,6 +435,8 @@ pub fn scan_root_in(
 
     // Asset sets: a folder row for every directory that holds indexed files.
     folders::sync_folders(conn, &now)?;
+    // Full-text index: path words, tag names and folder summaries.
+    crate::query::rebuild_fts(conn)?;
 
     Ok(report)
 }

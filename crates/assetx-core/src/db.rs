@@ -6,7 +6,7 @@
 use rusqlite::Connection;
 use std::path::{Path, PathBuf};
 
-pub const SCHEMA_VERSION: i64 = 2;
+pub const SCHEMA_VERSION: i64 = 3;
 
 const SCHEMA: &str = r#"
 CREATE TABLE IF NOT EXISTS assets (
@@ -98,6 +98,11 @@ CREATE TABLE IF NOT EXISTS hash_history (
   new_hash TEXT NOT NULL,
   reason TEXT NOT NULL,
   at TEXT NOT NULL
+);
+CREATE VIRTUAL TABLE IF NOT EXISTS assets_fts USING fts5(
+  asset_id UNINDEXED,
+  body,
+  tokenize = 'trigram'
 );
 "#;
 
