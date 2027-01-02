@@ -69,8 +69,9 @@ cd apps/desktop && bun run build
 
 ## 数据位置
 
-- `core.db` 与缩略图（`thumbs/<前缀>/<hash>_400.webp`）在应用数据目录（Windows 下 `%APPDATA%\deadlyedge\assetX`），可用 `--db` / `--data` 覆盖。
-- `.assetx.jsonl`（便携层）尚未写出，导出排在 P6。
+- `core.db`、缩略图（`thumbs/<前缀>/<hash>_400.webp`）、`workspace.json`（布局）与 `logs/YYYY-MM-DD.log`（操作日志，按天一个文件）都在应用目录 `%APPDATA%\assetX` 下；`--db` / `--data` 可覆盖数据库 / 缩略图目录。
+- `.assetx.jsonl`（便携层）已自动写出：每次库变更后重扫目录并重写 `.assetx.jsonl`。
+- **日志**是磁盘上的纯文本；后台**任务**是另一回事（`core.db` 的 `jobs` 表，尚未接入）。
 
 ## 约定
 

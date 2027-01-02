@@ -192,6 +192,18 @@ fn remove_set(uuid: String) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+/// Append one line to today's activity log file; returns the `HH:MM:SS` stamp.
+#[tauri::command]
+fn append_log(text: String) -> Result<String, String> {
+    assetx_core::logs::append(&text).map_err(|e| e.to_string())
+}
+
+/// The most recent activity log lines (oldest first) across the daily files.
+#[tauri::command]
+fn read_logs(limit: u32) -> Result<Vec<assetx_core::LogEntry>, String> {
+    assetx_core::logs::read_recent(limit as usize).map_err(|e| e.to_string())
+}
+
 #[derive(Serialize)]
 struct ExportDto {
     folders: usize,
@@ -243,6 +255,8 @@ fn thumb_response(hex: &str, size: u32) -> Response<Vec<u8>> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Copy any state left in the legacy `%APPDATA%\deadlyedge\assetX\data` tree.
+    assetx_core::paths::migrate_legacy();
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .register_uri_scheme_protocol("assetx", |_ctx, request| {
@@ -270,6 +284,8 @@ pub fn run() {
             edit_summary,
             rename_set,
             remove_set,
+            append_log,
+            read_logs,
             rate_assets,
             flag_assets,
             tag_assets_add,

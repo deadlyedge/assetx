@@ -69,8 +69,9 @@ cd apps/desktop && bun run build
 
 ## Where data lives
 
-- `core.db` and thumbnails (`thumbs/<prefix>/<hash>_400.webp`) live in the app data directory (`%APPDATA%\deadlyedge\assetX` on Windows), overridable with `--db` / `--data`.
-- `.assetx.jsonl` (the portable layer) is not written yet; export lands in P6.
+- Everything lives under the app directory `%APPDATA%\assetX` on Windows: `core.db`, thumbnails (`thumbs/<prefix>/<hash>_400.webp`), `workspace.json` (layout) and `logs/YYYY-MM-DD.log` (activity log, one file per day). `--db` / `--data` override the database / thumbnail directory.
+- `.assetx.jsonl` (the portable layer) is written automatically: after every library change the folders are rescanned and `.assetx.jsonl` is rewritten.
+- Activity **logs** are plain text on disk; background **jobs** are a separate concept (the `jobs` table in `core.db`, not wired yet).
 
 ## Conventions
 

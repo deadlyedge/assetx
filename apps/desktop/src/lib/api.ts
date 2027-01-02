@@ -14,6 +14,8 @@ export type ScanReport = {
 
 export type ExportReport = { folders: number; assets: number }
 
+export type LogLine = { at: string; text: string }
+
 export const api = {
 	loadWorkspace: () => invoke<Workspace>('load_workspace'),
 	saveWorkspace: (workspace: Workspace) =>
@@ -34,4 +36,8 @@ export const api = {
 	flagAssets: (ids: string[], flag: string) =>
 		invoke<void>('flag_assets', { ids, flag }),
 	exportLibrary: () => invoke<ExportReport>('export_library'),
+	/** Appends one line to today's activity log file; resolves to the HH:MM:SS stamp. */
+	appendLog: (text: string) => invoke<string>('append_log', { text }),
+	/** The most recent activity log lines (oldest first) across the daily files. */
+	readLogs: (limit: number) => invoke<LogLine[]>('read_logs', { limit }),
 }

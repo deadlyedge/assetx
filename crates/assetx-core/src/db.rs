@@ -107,11 +107,9 @@ CREATE VIRTUAL TABLE IF NOT EXISTS assets_fts USING fts5(
 );
 "#;
 
-/// Application data directory: `%LOCALAPPDATA%\assetX` (via `ProjectDirs`).
+/// Application data directory: `%APPDATA%\assetX` (see [`crate::paths`]).
 pub fn data_dir() -> PathBuf {
-    directories::ProjectDirs::from("com", "deadlyedge", "assetX")
-        .map(|d| d.data_dir().to_path_buf())
-        .unwrap_or_else(|| PathBuf::from(".assetx-data"))
+    crate::paths::app_dir()
 }
 
 /// Default location of `core.db` inside the data directory.

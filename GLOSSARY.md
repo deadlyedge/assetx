@@ -63,3 +63,15 @@ _Avoid_: 目录头, folder header
 **主库 (core.db)**:
 运行期的唯一主控,SQLite(WAL)。**便携层** 由它异步落盘。
 _Avoid_: 缓存, 索引文件
+
+**应用目录 (app dir)**:
+`%APPDATA%\assetX`:**主库**、缩略图(`thumbs/`)、`workspace.json` 与 `logs/` 都在这里,平级存放。
+_Avoid_: 数据目录, 配置目录, cache dir
+
+**日志 (log)**:
+用户操作历史,按天一个纯文本文件:`logs/YYYY-MM-DD.log`,一行一条 `HH:MM:SS<TAB>内容`。与**任务**分开:日志给人看,任务给程序跑。
+_Avoid_: 终端, 控制台, task log
+
+**任务 (job)**:
+后台作业(扫描、缩略图、pHash 等),存在**主库**的 `jobs` 表,带状态与进度。不写进**日志**。
+_Avoid_: 日志, 后台任务日志, queue

@@ -18,6 +18,7 @@ fn main() -> ExitCode {
 }
 
 fn run() -> Result<(), String> {
+    assetx_core::paths::migrate_legacy();
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let mut db_path = db::default_db_path();
     let mut data_dir = db::data_dir();
