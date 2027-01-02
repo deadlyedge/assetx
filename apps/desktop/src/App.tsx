@@ -135,6 +135,8 @@ function GridArea({
 	onClose,
 	onToggleMax,
 	onHeaderDrag,
+	onSplitV,
+	onSplitH,
 	count,
 }: {
 	area: Area
@@ -150,6 +152,8 @@ function GridArea({
 	onClose: () => void
 	onToggleMax: () => void
 	onHeaderDrag: (e: React.PointerEvent) => void
+	onSplitV: () => void
+	onSplitH: () => void
 	count: number
 }) {
 	const setId = area.state.set ?? null
@@ -224,6 +228,12 @@ function GridArea({
 				</span>
 				<button type="button" onClick={onToggleMode}>
 					{square ? 'Waterfall' : 'Square'}
+				</button>
+				<button type="button" title="Split left/right" onClick={onSplitV}>
+					▥
+				</button>
+				<button type="button" title="Split top/bottom" onClick={onSplitH}>
+					▤
 				</button>
 				<button
 					type="button"
@@ -845,7 +855,32 @@ function App() {
 			}
 			const z = zoneAt(o, ev.clientX, ev.clientY, box)
 			const r = rectPx(o, box)
-			setHint({ label: z === 'c' ? 'Swap' : 'Dock', ...r })
+			const half =
+				z === 'c'
+					? r
+					: z === 'l'
+						? { left: r.left, top: r.top, width: r.width / 2, height: r.height }
+						: z === 'r'
+							? {
+									left: r.left + r.width / 2,
+									top: r.top,
+									width: r.width / 2,
+									height: r.height,
+								}
+							: z === 't'
+								? {
+										left: r.left,
+										top: r.top,
+										width: r.width,
+										height: r.height / 2,
+									}
+								: {
+										left: r.left,
+										top: r.top + r.height / 2,
+										width: r.width,
+										height: r.height / 2,
+									}
+			setHint({ label: z === 'c' ? 'Swap' : 'Dock', ...half })
 		}
 		const up = (ev: PointerEvent) => {
 			window.removeEventListener('pointermove', move)
@@ -911,73 +946,82 @@ function App() {
 	return (
 		<main className="app">
 			<header className="bar">
-				<h1>assetX</h1>
-				<div className="scan">
-					<input
-						value={root}
-						onChange={(e) => setRoot(e.target.value)}
-						onKeyDown={(e) => {
-							if (e.key === 'Enter') scan()
-						}}
-						placeholder="D:\Assets"
-					/>
-					<button type="button" onClick={scan}>
-						Scan
+				<div className="bar-left">
+					<span className="logo" />
+					<select
+						aria-label="Workspace preset"
+						value={ws.preset}
+						onChange={(e) => applyPreset(e.target.value)}
+					>
+						<option value="browse">Browse</option>
+						<option value="cull">Cull</option>
+						<option value="mine">My layout</option>
+					</select>
+					<div className="scan">
+						<input
+							value={root}
+							onChange={(e) => setRoot(e.target.value)}
+							onKeyDown={(e) => {
+								if (e.key === 'Enter') scan()
+							}}
+							placeholder="Asset root"
+						/>
+						<button type="button" onClick={scan}>
+							Scan
+						</button>
+					</div>
+					<button
+						type="button"
+						onClick={exportJsonl}
+						title="Export .assetx.jsonl"
+					>
+						Export
 					</button>
 				</div>
-				<button type="button" onClick={exportJsonl}>
-					Export .assetx.jsonl
-				</button>
-				<input
-					ref={searchRef}
-					value={text}
-					onChange={(e) => setText(e.target.value)}
-					placeholder="Search (Ctrl+F)"
-				/>
-				<div className="spacer" />
-				{summary && <span className="summary">{summary}</span>}
-				<select
-					aria-label="Min rating"
-					value={minRating}
-					onChange={(e) => setMinRating(Number(e.target.value))}
-				>
-					{[0, 1, 2, 3, 4, 5].map((n) => (
-						<option key={n} value={n}>
-							{n === 0 ? 'Any rating' : `${n}+ stars`}
-						</option>
-					))}
-				</select>
-				<select
-					aria-label="Flag"
-					value={flagFilter}
-					onChange={(e) => setFlagFilter(e.target.value)}
-				>
-					<option value="">Any flag</option>
-					<option value="pick">Pick</option>
-					<option value="reject">Reject</option>
-					<option value="none">No flag</option>
-				</select>
-				<select
-					aria-label="Tag"
-					value={tagFilter}
-					onChange={(e) => setTagFilter(e.target.value)}
-				>
-					<option value="">Any tag</option>
-					{tags.map((t) => (
-						<option key={t.name} value={t.name}>
-							{t.name} ({t.count})
-						</option>
-					))}
-				</select>
-				<select
-					aria-label="Workspace preset"
-					value={ws.preset}
-					onChange={(e) => applyPreset(e.target.value)}
-				>
-					<option value="browse">Browse</option>
-					<option value="cull">Cull (compare)</option>
-					<option value="mine">My layout</option>
-				</select>
+				<div className="bar-mid">
+					<input
+						ref={searchRef}
+						value={text}
+						onChange={(e) => setText(e.target.value)}
+						placeholder="Search (Ctrl+F)"
+					/>
+				</div>
+				<div className="bar-right">
+					{summary && <span className="summary">{summary}</span>}
+					<select
+						aria-label="Min rating"
+						value={minRating}
+						onChange={(e) => setMinRating(Number(e.target.value))}
+					>
+						{[0, 1, 2, 3, 4, 5].map((n) => (
+							<option key={n} value={n}>
+								{n === 0 ? 'Any rating' : `${n}+ stars`}
+							</option>
+						))}
+					</select>
+					<select
+						aria-label="Flag"
+						value={flagFilter}
+						onChange={(e) => setFlagFilter(e.target.value)}
+					>
+						<option value="">Any flag</option>
+						<option value="pick">Pick</option>
+						<option value="reject">Reject</option>
+						<option value="none">No flag</option>
+					</select>
+					<select
+						aria-label="Tag"
+						value={tagFilter}
+						onChange={(e) => setTagFilter(e.target.value)}
+					>
+						<option value="">Any tag</option>
+						{tags.map((t) => (
+							<option key={t.name} value={t.name}>
+								{t.name} ({t.count})
+							</option>
+						))}
+					</select>
+				</div>
 			</header>
 			{error && <p className="error">{error}</p>}
 			<div className="workspace" ref={workspaceRef}>
@@ -1121,6 +1165,8 @@ function App() {
 								onClose={() => closeArea(area.id)}
 								onToggleMax={() => setMaxId(maxId === area.id ? null : area.id)}
 								onHeaderDrag={(e) => startHeaderDrag(area.id, e)}
+								onSplitV={() => splitArea(area.id, 'v', 0.5)}
+								onSplitH={() => splitArea(area.id, 'h', 0.5)}
 							/>
 							<button
 								type="button"
