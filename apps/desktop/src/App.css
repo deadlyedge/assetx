@@ -171,11 +171,12 @@ textarea:focus {
 	flex: 1;
 	min-height: 0;
 	overflow: hidden;
-	background: var(--bg);
+	margin: 0 4px 4px;
 }
 
 .area-wrap {
 	position: absolute;
+	padding: 2px;
 }
 
 .area {
@@ -186,13 +187,17 @@ textarea:focus {
 	min-width: 0;
 	min-height: 0;
 	background: var(--area);
-	border: 1px solid var(--line);
-	border-radius: 0;
+	border: 1px solid transparent;
+	border-radius: 8px;
 	overflow: hidden;
 }
 
 .area.focus {
-	border-color: var(--acc);
+	border-color: #55565e;
+}
+
+.area:not(:hover):not(.focus) .area-head button {
+	display: none;
 }
 
 .area-head {
@@ -357,21 +362,34 @@ textarea:focus {
 
 .corner {
 	position: absolute;
-	right: 0;
-	bottom: 0;
 	width: 14px;
 	height: 14px;
 	min-width: 0;
 	padding: 0;
 	border: 0;
 	border-radius: 0;
-	background: linear-gradient(135deg, transparent 50%, var(--line) 50%);
-	cursor: nwse-resize;
+	background: none;
+	cursor: crosshair;
 	z-index: 6;
 }
 
+.corner.tl {
+	left: 2px;
+	top: 2px;
+}
+
+.corner.bl {
+	left: 2px;
+	bottom: 2px;
+}
+
+.corner.br {
+	right: 2px;
+	bottom: 2px;
+}
+
 .corner:hover {
-	background: linear-gradient(135deg, transparent 50%, var(--acc) 50%);
+	background: radial-gradient(circle, var(--acc) 0 3px, transparent 4px);
 }
 
 .drop-hint {
@@ -464,6 +482,49 @@ textarea:focus {
 
 .spacer {
 	flex: 1;
+}
+
+.selected-asset {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	margin-bottom: 8px;
+	padding: 6px 8px;
+	background: var(--head);
+	border-radius: 8px;
+}
+
+.selected-asset input {
+	width: 100%;
+	height: 24px;
+}
+
+.sum {
+	background: var(--head);
+	border-radius: 8px;
+	padding: 8px 10px;
+	margin-bottom: 8px;
+}
+
+.sum h3 {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: 8px;
+	font-size: 13px;
+}
+
+.sum p {
+	color: #c6c7cd;
+	margin-top: 2px;
+	font-size: 12px;
+}
+
+.lk {
+	color: var(--mute);
+	font-size: 12px;
+	height: 22px;
+	min-width: 0;
 }
 
 .mute {

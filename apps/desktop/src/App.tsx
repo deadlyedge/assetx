@@ -306,6 +306,8 @@ type PaneShellProps = {
 	onPickView: (view: string) => void
 	onClose: () => void
 	onToggleMax: () => void
+	onSplitV: () => void
+	onSplitH: () => void
 	children: React.ReactNode
 }
 
@@ -318,6 +320,8 @@ function PaneShell({
 	onPickView,
 	onClose,
 	onToggleMax,
+	onSplitV,
+	onSplitH,
 	children,
 }: PaneShellProps) {
 	return (
@@ -335,6 +339,12 @@ function PaneShell({
 					))}
 				</select>
 				<span className="count">{title}</span>
+				<button type="button" title="Split left/right" onClick={onSplitV}>
+					▥
+				</button>
+				<button type="button" title="Split top/bottom" onClick={onSplitH}>
+					▤
+				</button>
 				<button
 					type="button"
 					title="Maximize (Ctrl+Space)"
@@ -1211,39 +1221,6 @@ function App() {
 				</div>
 				<div className="bar-right">
 					{summary && <span className="summary">{summary}</span>}
-					<select
-						aria-label="Min rating"
-						value={minRating}
-						onChange={(e) => setMinRating(Number(e.target.value))}
-					>
-						{[0, 1, 2, 3, 4, 5].map((n) => (
-							<option key={n} value={n}>
-								{n === 0 ? 'Any rating' : `${n}+ stars`}
-							</option>
-						))}
-					</select>
-					<select
-						aria-label="Flag"
-						value={flagFilter}
-						onChange={(e) => setFlagFilter(e.target.value)}
-					>
-						<option value="">Any flag</option>
-						<option value="pick">Pick</option>
-						<option value="reject">Reject</option>
-						<option value="none">No flag</option>
-					</select>
-					<select
-						aria-label="Tag"
-						value={tagFilter}
-						onChange={(e) => setTagFilter(e.target.value)}
-					>
-						<option value="">Any tag</option>
-						{tags.map((t) => (
-							<option key={t.name} value={t.name}>
-								{t.name} ({t.count})
-							</option>
-						))}
-					</select>
 					<span className="spacer" />
 					<button
 						type="button"
@@ -1295,6 +1272,47 @@ function App() {
 									<span className="count">Asset sets</span>
 								</div>
 								<div className="area-scroll sets">
+									{activeItem && (
+										<div className="selected-asset">
+											<div className="mute">{baseName(activeItem.path)}</div>
+											<div className="chips">
+												{[0, 1, 2, 3, 4, 5].map((n) => (
+													<button
+														key={n}
+														type="button"
+														className={`chip ${activeItem.rating === n ? 'on' : ''}`}
+														onClick={() => rate(n)}
+													>
+														{n}
+													</button>
+												))}
+											</div>
+											<div className="chips">
+												{[
+													['pick', 'Pick'],
+													['reject', 'Reject'],
+													['none', 'Clear'],
+												].map(([value, label]) => (
+													<button
+														key={value}
+														type="button"
+														className={`chip ${activeItem.flag === value ? 'on' : ''}`}
+														onClick={() => flag(value)}
+													>
+														{label}
+													</button>
+												))}
+											</div>
+											<input
+												value={tagInput}
+												onChange={(e) => setTagInput(e.target.value)}
+												onKeyDown={(e) => {
+													if (e.key === 'Enter') addTag()
+												}}
+												placeholder="Add tag + Enter"
+											/>
+										</div>
+									)}
 									<button
 										type="button"
 										className={`set ${!grid?.state.set ? 'on' : ''}`}
@@ -1391,6 +1409,8 @@ function App() {
 									focused={focusId === area.id}
 									onFocus={() => setFocusId(area.id)}
 									onHeaderDrag={(e) => startHeaderDrag(area.id, e)}
+									onSplitV={() => splitArea(area.id, 'v', 0.5)}
+									onSplitH={() => splitArea(area.id, 'h', 0.5)}
 									onPickView={(view) =>
 										mutate((draft) => {
 											const a = draft.areas.find((x) => x.id === area.id)
@@ -1424,6 +1444,15 @@ function App() {
 										<p className="mute">Version relations arrive in M4.</p>
 									)}
 								</PaneShell>
+								{['tl', 'bl', 'br'].map((pos) => (
+									<button
+										key={pos}
+										type="button"
+										className={`corner ${pos}`}
+										title="Drag inward to split"
+										onPointerDown={(e) => startCorner(area.id, e)}
+									/>
+								))}
 							</div>
 						)
 					}
@@ -1459,12 +1488,15 @@ function App() {
 								onSplitV={() => splitArea(area.id, 'v', 0.5)}
 								onSplitH={() => splitArea(area.id, 'h', 0.5)}
 							/>
-							<button
-								type="button"
-								className="corner"
-								title="Drag inward to split"
-								onPointerDown={(e) => startCorner(area.id, e)}
-							/>
+							{['tl', 'bl', 'br'].map((pos) => (
+								<button
+									key={pos}
+									type="button"
+									className={`corner ${pos}`}
+									title="Drag inward to split"
+									onPointerDown={(e) => startCorner(area.id, e)}
+								/>
+							))}
 						</div>
 					)
 				})}
@@ -1502,33 +1534,6 @@ function App() {
 					</div>
 				)}
 			</div>
-			{activeAsset && (
-				<div className="toolbar">
-					<span>Rating</span>
-					{[0, 1, 2, 3, 4, 5].map((n) => (
-						<button key={n} type="button" onClick={() => rate(n)}>
-							{n}
-						</button>
-					))}
-					<button type="button" onClick={() => flag('pick')}>
-						Pick
-					</button>
-					<button type="button" onClick={() => flag('reject')}>
-						Reject
-					</button>
-					<button type="button" onClick={() => flag('none')}>
-						Clear
-					</button>
-					<input
-						value={tagInput}
-						onChange={(e) => setTagInput(e.target.value)}
-						onKeyDown={(e) => {
-							if (e.key === 'Enter') addTag()
-						}}
-						placeholder="Add tag"
-					/>
-				</div>
-			)}
 			{editing?.kind === 'summary' && (
 				<div className="overlay">
 					<div className="dialog">
