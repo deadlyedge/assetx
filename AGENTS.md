@@ -11,6 +11,9 @@
 - 应用目录：`%APPDATA%\assetX`（`core.db`、`thumbs/`、`workspace.json`、`logs/` 平级）。旧路径 `%APPDATA%\deadlyedge\assetX\data` 由 `paths::migrate_legacy` 在启动时拷过去（只拷不删）。
 - 日志：`logs/YYYY-MM-DD.log`，按天一个文件、一行 `HH:MM:SS<TAB>内容`；与 `jobs` 表（后台任务）分开，见 `docs/adr/0006-logs-are-daily-files-beside-jobs.md`。
 - 术语见 `GLOSSARY.md`，已定决策见 `docs/adr/`。
+- 开发计划：进行中的计划在 `docs/plan/`（写法与归档规则见 `docs/plan/README.md`），当前计划 `docs/plan/2027-01-02-m1-closeout-and-m2-start.md`。
+- **阶段计划完成后（必做）**：先把该计划文档顶部状态改为「已完成（YYYY-MM-DD）」并补结果摘要，再用 `git mv` 移入 `docs/references/历史开发计划/`，然后在 `docs/plan/` 写下一阶段计划。
+- 复盘见 `docs/retro/`（只读参考，不回写）。
 
 ## 约定
 
@@ -23,7 +26,8 @@
 
 界面代码按职责分模块，不要堆回单个 `App.tsx`：
 
-- `App.tsx`：组合根。只放子窗口摆放、对话框与提示；不写纯算法，不放图标路径。
+- `App.tsx`：组合根。只放子窗口摆放、对话框与提示；不写纯算法、不放图标路径。
+- **原型优先**：改界面先读布局原型 `docs/whitepaper/AssetX 布局原型 .patch1.html` 与白皮书第 10 节；原型没有的控件不做。
 - `hooks/`：状态与动作。`useWorkspace.ts` 持有布局文档、持久化与结构变换（分割/关闭/合并/停靠/预设）；`useLibrary.ts` 持有资产集、当前选中项与评分/旗标/重命名/摘要/删除动作；`useGestures.ts` 把指针位置换成工作区变换（拖边界改大小、拖标题栏停靠/交换、拖角点分割/合并）；`useLogs.ts` 经 `append_log`/`read_logs` 读写 `%APPDATA%\assetX\logs`（顶栏任务与历史弹窗读它）。
 - `lib/`：不依赖 React（`.tsx` 图标例外），可单测。
   - `api.ts` 所有 IPC 命令的带类型门面（命令名只在这里出现）；`types.ts` 与 Rust DTO 对齐的模型类型；`views.ts` 子窗口插件 id 与下拉标签；`paths.ts` 路径工具。
