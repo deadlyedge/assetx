@@ -102,7 +102,7 @@ textarea:focus {
 	flex: none;
 	padding: 0 10px;
 	background: var(--bar);
-	border-bottom: 1px solid var(--line);
+	border-bottom: 0;
 }
 
 .bar-left,
@@ -196,8 +196,55 @@ textarea:focus {
 	border-color: #55565e;
 }
 
-.area:not(:hover):not(.focus) .area-head button {
+.area:not(:hover):not(.focus) .area-head button:not([data-mode]) {
 	display: none;
+}
+
+.ico {
+	width: 16px;
+	height: 16px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.6;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.hd-space {
+	flex: 1;
+	min-width: 0;
+}
+
+.win-close:hover {
+	background: #c42b1c;
+}
+
+.bar-mid .search {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 100%;
+	min-width: 0;
+}
+
+.bar-mid .search input {
+	flex: 1;
+	min-width: 0;
+}
+
+.foot {
+	height: 22px;
+	flex: none;
+	color: var(--mute);
+	font-size: 12px;
+	padding: 0 12px;
+	white-space: nowrap;
+	overflow: hidden;
+}
+
+.sets {
+	display: flex;
+	flex-direction: column;
 }
 
 .area-head {
@@ -206,7 +253,7 @@ textarea:focus {
 	gap: 4px;
 	height: 32px;
 	flex: none;
-	padding: 0 6px;
+	padding: 0 4px 0 16px;
 	background: var(--head);
 	border-bottom: 1px solid var(--line);
 	font-size: 12px;

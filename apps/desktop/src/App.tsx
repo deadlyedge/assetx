@@ -63,6 +63,30 @@ function baseName(path: string) {
 	return parts[parts.length - 1] || path
 }
 
+const ICONS = {
+	back: 'M10 3 5 8l5 5',
+	fwd: 'M6 3l5 5-5 5',
+	ref: 'M13 8a5 5 0 1 1-1.5-3.5M12 2v3H9',
+	clock: 'M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11M8 5v3l2 1.5',
+	min: 'M3 8h10',
+	max: 'M4 4h8v8H4z',
+	x: 'M4 4l8 8M12 4l-8 8',
+	splitV: 'M2.5 3h11v10h-11zM8 3v10',
+	splitH: 'M2.5 3h11v10h-11zM2.5 8h11',
+	focus: 'M2.5 3h11v10h-11zM6.5 6h3v4h-3z',
+	sq: 'M3 3h4v4H3zM9 3h4v4H9zM3 9h4v4H3zM9 9h4v4H9z',
+	wf: 'M3 3h4v6H3zM9 3h4v3H9zM3 11h4v2H3zM9 8h4v5H9z',
+	search: 'M7 2.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9M10.5 10.5 14 14',
+}
+
+function Icon({ d }: { d: string }) {
+	return (
+		<svg className="ico" viewBox="0 0 16 16" aria-hidden="true">
+			<path d={d} />
+		</svg>
+	)
+}
+
 function layout(items: GridItem[], width: number, square: boolean) {
 	const cols = Math.max(1, Math.floor((width + GAP) / (COL_TARGET + GAP)))
 	const colWidth = (width - GAP * (cols - 1)) / cols
@@ -153,6 +177,7 @@ function GridArea({
 	onHeaderDrag,
 	onSplitV,
 	onSplitH,
+	onPickView,
 	count,
 }: {
 	area: Area
@@ -170,6 +195,7 @@ function GridArea({
 	onHeaderDrag: (e: React.PointerEvent) => void
 	onSplitV: () => void
 	onSplitH: () => void
+	onPickView: (view: string) => void
 	count: number
 }) {
 	const setId = area.state.set ?? null
@@ -228,6 +254,17 @@ function GridArea({
 		<div className={`area ${focused ? 'focus' : ''}`} onPointerDown={onFocus}>
 			<div className="area-head" onPointerDown={onHeaderDrag}>
 				<select
+					aria-label="View"
+					value={area.view}
+					onChange={(e) => onPickView(e.target.value)}
+				>
+					{VIEWS.map(([value, label]) => (
+						<option key={value} value={value}>
+							{label}
+						</option>
+					))}
+				</select>
+				<select
 					aria-label="Asset set"
 					value={setId ?? ''}
 					onChange={(e) => onPickSet(e.target.value || null)}
@@ -242,24 +279,30 @@ function GridArea({
 				<span className="count">
 					{items.length} / {count} items
 				</span>
-				<button type="button" onClick={onToggleMode}>
-					{square ? 'Waterfall' : 'Square'}
+				<span className="hd-space" />
+				<button
+					type="button"
+					data-mode
+					title={square ? 'Switch to waterfall' : 'Switch to square'}
+					onClick={onToggleMode}
+				>
+					<Icon d={square ? ICONS.wf : ICONS.sq} />
 				</button>
 				<button type="button" title="Split left/right" onClick={onSplitV}>
-					▥
+					<Icon d={ICONS.splitV} />
 				</button>
 				<button type="button" title="Split top/bottom" onClick={onSplitH}>
-					▤
+					<Icon d={ICONS.splitH} />
 				</button>
 				<button
 					type="button"
 					title="Maximize (Ctrl+Space)"
 					onClick={onToggleMax}
 				>
-					⤢
+					<Icon d={ICONS.focus} />
 				</button>
 				<button type="button" title="Close" onClick={onClose}>
-					×
+					<Icon d={ICONS.x} />
 				</button>
 			</div>
 			<div
@@ -339,21 +382,22 @@ function PaneShell({
 					))}
 				</select>
 				<span className="count">{title}</span>
+				<span className="hd-space" />
 				<button type="button" title="Split left/right" onClick={onSplitV}>
-					▥
+					<Icon d={ICONS.splitV} />
 				</button>
 				<button type="button" title="Split top/bottom" onClick={onSplitH}>
-					▤
+					<Icon d={ICONS.splitH} />
 				</button>
 				<button
 					type="button"
 					title="Maximize (Ctrl+Space)"
 					onClick={onToggleMax}
 				>
-					⤢
+					<Icon d={ICONS.focus} />
 				</button>
 				<button type="button" title="Close" onClick={onClose}>
-					×
+					<Icon d={ICONS.x} />
 				</button>
 			</div>
 			<div className="area-scroll">{children}</div>
@@ -639,7 +683,7 @@ function App() {
 			)
 			const copy: Area = {
 				...src,
-				id: `a${Date.now().toString(36)}`,
+				id: `a${openCount()}`,
 				state: { ...src.state },
 			}
 			if (axis === 'v') {
@@ -839,6 +883,7 @@ function App() {
 		if (!activeAsset) return
 		try {
 			await invoke('rate_assets', { ids: [activeAsset], rating: value })
+			setActiveItem((prev) => (prev ? { ...prev, rating: value } : prev))
 			setBump((v) => v + 1)
 		} catch (e) {
 			setError(String(e))
@@ -849,6 +894,7 @@ function App() {
 		if (!activeAsset) return
 		try {
 			await invoke('flag_assets', { ids: [activeAsset], flag: value })
+			setActiveItem((prev) => (prev ? { ...prev, flag: value } : prev))
 			setBump((v) => v + 1)
 		} catch (e) {
 			setError(String(e))
@@ -1079,7 +1125,15 @@ function App() {
 		e.preventDefault()
 		const box = workspaceRef.current?.getBoundingClientRect()
 		if (!box) return
+		const sx = e.clientX
+		const sy = e.clientY
+		let act: (() => void) | null = null
 		const move = (ev: PointerEvent) => {
+			act = null
+			if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 6) {
+				setHint(null)
+				return
+			}
 			const o = areaAt(ev.clientX, ev.clientY)
 			if (!o || o.id === id) {
 				setHint(null)
@@ -1087,40 +1141,26 @@ function App() {
 			}
 			const z = zoneAt(o, ev.clientX, ev.clientY, box)
 			const r = rectPx(o, box)
-			const half =
-				z === 'c'
-					? r
-					: z === 'l'
-						? { left: r.left, top: r.top, width: r.width / 2, height: r.height }
-						: z === 'r'
-							? {
-									left: r.left + r.width / 2,
-									top: r.top,
-									width: r.width / 2,
-									height: r.height,
-								}
-							: z === 't'
-								? {
-										left: r.left,
-										top: r.top,
-										width: r.width,
-										height: r.height / 2,
-									}
-								: {
-										left: r.left,
-										top: r.top + r.height / 2,
-										width: r.width,
-										height: r.height / 2,
-									}
-			setHint({ label: z === 'c' ? 'Swap' : 'Dock', ...half })
+			if (z === 'c') {
+				setHint({ label: 'Swap', ...r })
+				act = () => dockInto(id, o.id, 'c')
+				return
+			}
+			const v = z === 'l' || z === 'r'
+			setHint({
+				label: 'Dock',
+				left: r.left + (z === 'r' ? r.width / 2 : 0),
+				top: r.top + (z === 'b' ? r.height / 2 : 0),
+				width: v ? r.width / 2 : r.width,
+				height: v ? r.height : r.height / 2,
+			})
+			act = () => dockInto(id, o.id, z)
 		}
-		const up = (ev: PointerEvent) => {
+		const up = () => {
 			window.removeEventListener('pointermove', move)
 			window.removeEventListener('pointerup', up)
 			setHint(null)
-			const o = areaAt(ev.clientX, ev.clientY)
-			if (!o || o.id === id) return
-			dockInto(id, o.id, zoneAt(o, ev.clientX, ev.clientY, box))
+			act?.()
 		}
 		window.addEventListener('pointermove', move)
 		window.addEventListener('pointerup', up)
@@ -1131,34 +1171,55 @@ function App() {
 		e.stopPropagation()
 		const box = workspaceRef.current?.getBoundingClientRect()
 		if (!box) return
-		const startX = e.clientX
-		const startY = e.clientY
+		const sx = e.clientX
+		const sy = e.clientY
+		let act: (() => void) | null = null
 		const move = (ev: PointerEvent) => {
-			const src = wsRef.current?.areas.find((a) => a.id === id)
-			if (!src) return
-			const other = areaAt(ev.clientX, ev.clientY)
-			if (other && other.id !== id && joinable(src, other)) {
-				setHint({ label: 'Merge', ...rectPx(other, box) })
-			} else {
-				setHint(null)
-			}
-		}
-		const up = (ev: PointerEvent) => {
-			window.removeEventListener('pointermove', move)
-			window.removeEventListener('pointerup', up)
+			act = null
 			setHint(null)
 			const src = wsRef.current?.areas.find((a) => a.id === id)
 			if (!src) return
 			const other = areaAt(ev.clientX, ev.clientY)
-			if (other && other.id !== id && joinable(src, other)) {
-				joinInto(id, other.id)
+			if (!other) return
+			if (other.id !== id) {
+				if (joinable(src, other)) {
+					setHint({ label: 'Merge', ...rectPx(other, box) })
+					act = () => joinInto(id, other.id)
+				}
 				return
 			}
-			const dx = ((ev.clientX - startX) * 1000) / box.width
-			const dy = ((ev.clientY - startY) * 1000) / box.height
-			if (Math.max(Math.abs(dx), Math.abs(dy)) < 40) return
-			if (Math.abs(dx) >= Math.abs(dy)) splitArea(id, 'v', (src.w + dx) / src.w)
-			else splitArea(id, 'h', (src.h + dy) / src.h)
+			const dx = Math.abs(ev.clientX - sx)
+			const dy = Math.abs(ev.clientY - sy)
+			if (Math.max(dx, dy) < 24) return
+			const axis: 'v' | 'h' = dx > dy ? 'v' : 'h'
+			const r = rectPx(src, box)
+			if (axis === 'v') {
+				const ratio = (ev.clientX - box.left - r.left) / r.width
+				setHint({
+					label: '',
+					left: ev.clientX - box.left - 1,
+					top: r.top,
+					width: 3,
+					height: r.height,
+				})
+				act = () => splitArea(id, 'v', ratio)
+			} else {
+				const ratio = (ev.clientY - box.top - r.top) / r.height
+				setHint({
+					label: '',
+					left: r.left,
+					top: ev.clientY - box.top - 1,
+					width: r.width,
+					height: 3,
+				})
+				act = () => splitArea(id, 'h', ratio)
+			}
+		}
+		const up = () => {
+			window.removeEventListener('pointermove', move)
+			window.removeEventListener('pointerup', up)
+			setHint(null)
+			act?.()
 		}
 		window.addEventListener('pointermove', move)
 		window.addEventListener('pointerup', up)
@@ -1212,12 +1273,15 @@ function App() {
 					</button>
 				</div>
 				<div className="bar-mid">
-					<input
-						ref={searchRef}
-						value={text}
-						onChange={(e) => setText(e.target.value)}
-						placeholder="Search (Ctrl+F)"
-					/>
+					<label className="search">
+						<Icon d={ICONS.search} />
+						<input
+							ref={searchRef}
+							value={text}
+							onChange={(e) => setText(e.target.value)}
+							placeholder="Search (Ctrl+F)"
+						/>
+					</label>
 				</div>
 				<div className="bar-right">
 					{summary && <span className="summary">{summary}</span>}
@@ -1227,21 +1291,22 @@ function App() {
 						title="Minimize"
 						onClick={() => getCurrentWindow().minimize()}
 					>
-						—
+						<Icon d={ICONS.min} />
 					</button>
 					<button
 						type="button"
 						title="Maximize"
 						onClick={() => getCurrentWindow().toggleMaximize()}
 					>
-						▢
+						<Icon d={ICONS.max} />
 					</button>
 					<button
 						type="button"
+						className="win-close"
 						title="Close"
 						onClick={() => getCurrentWindow().close()}
 					>
-						×
+						<Icon d={ICONS.x} />
 					</button>
 				</div>
 			</header>
@@ -1259,143 +1324,174 @@ function App() {
 					if (area.view === SETS) {
 						const grid = ws.areas.find((a) => a.view === GRID)
 						return (
-							<div
-								key={area.id}
-								className={`area ${focusId === area.id ? 'focus' : ''}`}
-								style={style}
-								onPointerDown={() => setFocusId(area.id)}
-							>
-								<div
-									className="area-head"
-									onPointerDown={(e) => startHeaderDrag(area.id, e)}
+							<div key={area.id} style={style} className="area-wrap">
+								<PaneShell
+									area={area}
+									title="Asset sets"
+									focused={focusId === area.id}
+									onFocus={() => setFocusId(area.id)}
+									onHeaderDrag={(e) => startHeaderDrag(area.id, e)}
+									onSplitV={() => splitArea(area.id, 'v', 0.5)}
+									onSplitH={() => splitArea(area.id, 'h', 0.5)}
+									onPickView={(view) =>
+										mutate((draft) => {
+											const a = draft.areas.find((x) => x.id === area.id)
+											if (a) a.view = view
+										})
+									}
+									onClose={() => closeArea(area.id)}
+									onToggleMax={() =>
+										setMaxId(maxId === area.id ? null : area.id)
+									}
 								>
-									<span className="count">Asset sets</span>
-								</div>
-								<div className="area-scroll sets">
-									{activeItem && (
+									<div className="sets">
 										<div className="selected-asset">
-											<div className="mute">{baseName(activeItem.path)}</div>
-											<div className="chips">
-												{[0, 1, 2, 3, 4, 5].map((n) => (
-													<button
-														key={n}
-														type="button"
-														className={`chip ${activeItem.rating === n ? 'on' : ''}`}
-														onClick={() => rate(n)}
-													>
-														{n}
-													</button>
-												))}
-											</div>
-											<div className="chips">
-												{[
-													['pick', 'Pick'],
-													['reject', 'Reject'],
-													['none', 'Clear'],
-												].map(([value, label]) => (
-													<button
-														key={value}
-														type="button"
-														className={`chip ${activeItem.flag === value ? 'on' : ''}`}
-														onClick={() => flag(value)}
-													>
-														{label}
-													</button>
-												))}
-											</div>
-											<input
-												value={tagInput}
-												onChange={(e) => setTagInput(e.target.value)}
-												onKeyDown={(e) => {
-													if (e.key === 'Enter') addTag()
-												}}
-												placeholder="Add tag + Enter"
-											/>
-										</div>
-									)}
-									<button
-										type="button"
-										className={`set ${!grid?.state.set ? 'on' : ''}`}
-										onClick={() => assignSet(null, false)}
-									>
-										<span className="set-name">All assets</span>
-									</button>
-									{sets.map((s) => {
-										const renaming =
-											editing?.kind === 'rename' && editing.uuid === s.uuid
-										const on = ws.areas.some((a) => a.state.set === s.uuid)
-										return (
-											<div key={s.uuid} className={`set ${on ? 'on' : ''}`}>
-												{renaming ? (
+											{!activeItem && (
+												<div className="mute">
+													Select an asset in a grid to rate, flag or tag it.
+												</div>
+											)}
+											{activeItem && (
+												<>
+													<div className="mute">
+														{baseName(activeItem.path)}
+													</div>
+													<div className="chips">
+														{[0, 1, 2, 3, 4, 5].map((n) => (
+															<button
+																key={n}
+																type="button"
+																className={`chip ${activeItem.rating === n ? 'on' : ''}`}
+																onClick={() => rate(n)}
+															>
+																{n}
+															</button>
+														))}
+													</div>
+													<div className="chips">
+														{[
+															['pick', 'Pick'],
+															['reject', 'Reject'],
+															['none', 'Clear'],
+														].map(([value, label]) => (
+															<button
+																key={value}
+																type="button"
+																className={`chip ${activeItem.flag === value ? 'on' : ''}`}
+																onClick={() => flag(value)}
+															>
+																{label}
+															</button>
+														))}
+													</div>
 													<input
-														ref={renameRef}
-														value={editing.value}
-														onChange={(e) =>
-															setEditing({ ...editing, value: e.target.value })
-														}
-														onBlur={submitEdit}
+														value={tagInput}
+														onChange={(e) => setTagInput(e.target.value)}
 														onKeyDown={(e) => {
-															if (e.key === 'Enter') submitEdit()
-															if (e.key === 'Escape') setEditing(null)
+															if (e.key === 'Enter') addTag()
 														}}
+														placeholder="Add tag + Enter"
 													/>
-												) : (
-													<button
-														type="button"
-														className="set-pick"
-														onClick={(e) =>
-															assignSet(s.uuid, e.ctrlKey || e.metaKey)
-														}
-													>
-														<span className="set-name">
-															{s.name} <span className="count">{s.count}</span>
-														</span>
-													</button>
-												)}
-												{on && (
-													<div className="set-summary">
-														{s.summary || 'No summary yet.'}
-													</div>
-												)}
-												{on && !renaming && (
-													<div className="set-actions">
+												</>
+											)}
+										</div>
+										<button
+											type="button"
+											className={`set ${!grid?.state.set ? 'on' : ''}`}
+											onClick={() => assignSet(null, false)}
+										>
+											<span className="set-name">All assets</span>
+										</button>
+										{sets.map((s) => {
+											const renaming =
+												editing?.kind === 'rename' && editing.uuid === s.uuid
+											const on = ws.areas.some((a) => a.state.set === s.uuid)
+											return (
+												<div key={s.uuid} className={`set ${on ? 'on' : ''}`}>
+													{renaming ? (
+														<input
+															ref={renameRef}
+															value={editing.value}
+															onChange={(e) =>
+																setEditing({
+																	...editing,
+																	value: e.target.value,
+																})
+															}
+															onBlur={submitEdit}
+															onKeyDown={(e) => {
+																if (e.key === 'Enter') submitEdit()
+																if (e.key === 'Escape') setEditing(null)
+															}}
+														/>
+													) : (
 														<button
 															type="button"
-															onClick={() => {
-																setEditing({
-																	kind: 'summary',
-																	uuid: s.uuid,
-																	value: s.summary,
-																})
-																requestAnimationFrame(() =>
-																	summaryRef.current?.focus(),
-																)
-															}}
+															className="set-pick"
+															onClick={(e) =>
+																assignSet(s.uuid, e.ctrlKey || e.metaKey)
+															}
 														>
-															Edit summary
+															<span className="set-name">
+																{s.name}{' '}
+																<span className="count">{s.count}</span>
+															</span>
 														</button>
-														<button
-															type="button"
-															onClick={() => {
-																setEditing({
-																	kind: 'rename',
-																	uuid: s.uuid,
-																	value: s.name,
-																})
-																requestAnimationFrame(() => {
-																	renameRef.current?.focus()
-																	renameRef.current?.select()
-																})
-															}}
-														>
-															Rename
-														</button>
-													</div>
-												)}
-											</div>
-										)
-									})}
-								</div>
+													)}
+													{on && (
+														<div className="set-summary">
+															{s.summary || 'No summary yet.'}
+														</div>
+													)}
+													{on && !renaming && (
+														<div className="set-actions">
+															<button
+																type="button"
+																onClick={() => {
+																	setEditing({
+																		kind: 'summary',
+																		uuid: s.uuid,
+																		value: s.summary,
+																	})
+																	requestAnimationFrame(() =>
+																		summaryRef.current?.focus(),
+																	)
+																}}
+															>
+																Edit summary
+															</button>
+															<button
+																type="button"
+																onClick={() => {
+																	setEditing({
+																		kind: 'rename',
+																		uuid: s.uuid,
+																		value: s.name,
+																	})
+																	requestAnimationFrame(() => {
+																		renameRef.current?.focus()
+																		renameRef.current?.select()
+																	})
+																}}
+															>
+																Rename
+															</button>
+														</div>
+													)}
+												</div>
+											)
+										})}
+									</div>
+								</PaneShell>
+								{['tl', 'bl', 'br'].map((pos) => (
+									<button
+										key={pos}
+										type="button"
+										className={`corner ${pos}`}
+										title="Drag inward to split"
+										onPointerDown={(e) => startCorner(area.id, e)}
+									/>
+								))}
 							</div>
 						)
 					}
@@ -1487,6 +1583,12 @@ function App() {
 								onHeaderDrag={(e) => startHeaderDrag(area.id, e)}
 								onSplitV={() => splitArea(area.id, 'v', 0.5)}
 								onSplitH={() => splitArea(area.id, 'h', 0.5)}
+								onPickView={(view) =>
+									mutate((draft) => {
+										const a = draft.areas.find((x) => x.id === area.id)
+										if (a) a.view = view
+									})
+								}
 							/>
 							{['tl', 'bl', 'br'].map((pos) => (
 								<button
@@ -1533,6 +1635,11 @@ function App() {
 						{hint.label}
 					</div>
 				)}
+			</div>
+			<div className="foot">
+				Asset sets: Ctrl+click two to compare · Drag a header to dock or swap ·
+				Drag a corner inward to split, drop on a neighbor to merge · Drag edges
+				to resize · Ctrl+Space to maximize
 			</div>
 			{editing?.kind === 'summary' && (
 				<div className="overlay">
