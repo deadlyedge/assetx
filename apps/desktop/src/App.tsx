@@ -178,7 +178,7 @@ function GridArea({
 	onSplitV,
 	onSplitH,
 	onPickView,
-	count,
+	onEditSummary,
 }: {
 	area: Area
 	sets: SetInfo[]
@@ -196,9 +196,10 @@ function GridArea({
 	onSplitV: () => void
 	onSplitH: () => void
 	onPickView: (view: string) => void
-	count: number
+	onEditSummary: (s: SetInfo) => void
 }) {
 	const setId = area.state.set ?? null
+	const setInfo = sets.find((s) => s.uuid === setId) ?? null
 	const square = area.state.mode === 'square'
 	const [items, setItems] = useState<GridItem[]>([])
 	const [width, setWidth] = useState(0)
@@ -254,7 +255,7 @@ function GridArea({
 		<div className={`area ${focused ? 'focus' : ''}`} onPointerDown={onFocus}>
 			<div className="area-head" onPointerDown={onHeaderDrag}>
 				<select
-					aria-label="View"
+					aria-label="Plugin"
 					value={area.view}
 					onChange={(e) => onPickView(e.target.value)}
 				>
@@ -276,9 +277,6 @@ function GridArea({
 						</option>
 					))}
 				</select>
-				<span className="count">
-					{items.length} / {count} items
-				</span>
 				<span className="hd-space" />
 				<button
 					type="button"
@@ -310,6 +308,32 @@ function GridArea({
 				ref={scrollRef}
 				onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
 			>
+				{setId === null || setInfo ? (
+					<div className="sum">
+						<h3>
+							<span>
+								{setInfo ? setInfo.name : 'All assets'}{' '}
+								<span className="lk">
+									{setInfo ? `${setInfo.count} items` : ''}
+								</span>
+							</span>
+							{setInfo && (
+								<button
+									type="button"
+									className="lk"
+									onClick={() => onEditSummary(setInfo)}
+								>
+									Edit summary
+								</button>
+							)}
+						</h3>
+						<p>
+							{setInfo
+								? setInfo.summary || 'No summary yet.'
+								: 'Every asset in the library. Pick an asset set to see its summary.'}
+						</p>
+					</div>
+				) : null}
 				<div className="canvas" ref={canvasRef} style={{ height }}>
 					{visible.map((box) => (
 						<div
@@ -342,7 +366,6 @@ function GridArea({
 
 type PaneShellProps = {
 	area: Area
-	title: string
 	focused: boolean
 	onFocus: () => void
 	onHeaderDrag: (e: React.PointerEvent) => void
@@ -356,7 +379,6 @@ type PaneShellProps = {
 
 function PaneShell({
 	area,
-	title,
 	focused,
 	onFocus,
 	onHeaderDrag,
@@ -371,7 +393,7 @@ function PaneShell({
 		<div className={`area ${focused ? 'focus' : ''}`} onPointerDown={onFocus}>
 			<div className="area-head" onPointerDown={onHeaderDrag}>
 				<select
-					aria-label="View"
+					aria-label="Plugin"
 					value={area.view}
 					onChange={(e) => onPickView(e.target.value)}
 				>
@@ -381,7 +403,6 @@ function PaneShell({
 						</option>
 					))}
 				</select>
-				<span className="count">{title}</span>
 				<span className="hd-space" />
 				<button type="button" title="Split left/right" onClick={onSplitV}>
 					<Icon d={ICONS.splitV} />
@@ -408,82 +429,25 @@ function PaneShell({
 function FilterPane({
 	minRating,
 	setMinRating,
-	flagFilter,
-	setFlagFilter,
-	tagFilter,
-	setTagFilter,
-	tags,
-	children,
 }: {
 	minRating: number
 	setMinRating: (n: number) => void
-	flagFilter: string
-	setFlagFilter: (v: string) => void
-	tagFilter: string
-	setTagFilter: (v: string) => void
-	tags: { name: string; count: number }[]
-	children?: React.ReactNode
 }) {
 	return (
 		<>
-			<div className="filter-group">
-				<span className="mute">Minimum rating</span>
-				<div className="chips">
-					{[0, 1, 2, 3, 4, 5].map((n) => (
-						<button
-							key={n}
-							type="button"
-							className={`chip ${minRating === n ? 'on' : ''}`}
-							onClick={() => setMinRating(n)}
-						>
-							{n === 0 ? 'Any' : `${n}★`}
-						</button>
-					))}
-				</div>
-			</div>
-			<div className="filter-group">
-				<span className="mute">Flag</span>
-				<div className="chips">
-					{[
-						['', 'Any'],
-						['pick', 'Pick'],
-						['reject', 'Reject'],
-						['none', 'None'],
-					].map(([value, label]) => (
-						<button
-							key={value}
-							type="button"
-							className={`chip ${flagFilter === value ? 'on' : ''}`}
-							onClick={() => setFlagFilter(value)}
-						>
-							{label}
-						</button>
-					))}
-				</div>
-			</div>
-			<div className="filter-group">
-				<span className="mute">Tag</span>
-				<div className="chips">
+			<div className="mute">Minimum rating</div>
+			<div className="chips">
+				{[0, 1, 2, 3, 4, 5].map((n) => (
 					<button
+						key={n}
 						type="button"
-						className={`chip ${tagFilter === '' ? 'on' : ''}`}
-						onClick={() => setTagFilter('')}
+						className={`chip ${minRating === n ? 'on' : ''}`}
+						onClick={() => setMinRating(n)}
 					>
-						Any
+						{n === 0 ? 'Any' : `${n}★`}
 					</button>
-					{tags.map((t) => (
-						<button
-							key={t.name}
-							type="button"
-							className={`chip ${tagFilter === t.name ? 'on' : ''}`}
-							onClick={() => setTagFilter(t.name)}
-						>
-							{t.name} {t.count}
-						</button>
-					))}
-				</div>
+				))}
 			</div>
-			{children}
 		</>
 	)
 }
@@ -532,7 +496,6 @@ function MetaPane({ item, sets }: { item: GridItem | null; sets: SetInfo[] }) {
 function App() {
 	const [ws, setWs] = useState<Workspace | null>(null)
 	const [sets, setSets] = useState<SetInfo[]>([])
-	const [tags, setTags] = useState<{ name: string; count: number }[]>([])
 	const [root, setRoot] = useState('')
 	const [error, setError] = useState('')
 	const [toast, setToast] = useState('')
@@ -551,9 +514,6 @@ function App() {
 	const [editing, setEditing] = useState<Editing | null>(null)
 	const [text, setText] = useState('')
 	const [minRating, setMinRating] = useState(0)
-	const [flagFilter, setFlagFilter] = useState('')
-	const [tagFilter, setTagFilter] = useState('')
-	const [tagInput, setTagInput] = useState('')
 	const [summary, setSummary] = useState('')
 	const searchRef = useRef<HTMLInputElement | null>(null)
 	const wsRef = useRef<Workspace | null>(null)
@@ -573,7 +533,6 @@ function App() {
 	const refreshSets = useCallback(async () => {
 		try {
 			setSets(await invoke<SetInfo[]>('list_sets'))
-			setTags(await invoke<{ name: string; count: number }[]>('list_tags'))
 		} catch (e) {
 			setError(String(e))
 		}
@@ -607,11 +566,9 @@ function App() {
 			parts.push({ field: 'text', op: 'matches', value: text.trim() })
 		if (minRating > 0)
 			parts.push({ field: 'rating', op: 'gte', value: minRating })
-		if (flagFilter) parts.push({ field: 'flag', op: 'eq', value: flagFilter })
-		if (tagFilter) parts.push({ field: 'tag', op: 'in', value: [tagFilter] })
 		if (parts.length === 0) return null
 		return parts.length === 1 ? parts[0] : { and: parts }
-	}, [text, minRating, flagFilter, tagFilter])
+	}, [text, minRating])
 
 	const mutate = useCallback((fn: (draft: Workspace) => void) => {
 		setWs((prev) => {
@@ -643,6 +600,28 @@ function App() {
 		window.addEventListener('keydown', onKey)
 		return () => window.removeEventListener('keydown', onKey)
 	}, [])
+
+	// Rating and flag shortcuts on the selected asset: 1-5 stars, P pick, X reject, 0 clear.
+	useEffect(() => {
+		if (!activeItem) return
+		const onKey = (e: KeyboardEvent) => {
+			const t = e.target as HTMLElement | null
+			if (t?.closest('input,textarea,select')) return
+			if (e.ctrlKey || e.metaKey || e.altKey) return
+			if (e.key >= '1' && e.key <= '5') {
+				e.preventDefault()
+				void rate(Number(e.key))
+			} else if (e.key === '0') {
+				void flag('none')
+			} else if (e.key === 'p' || e.key === 'P') {
+				void flag('pick')
+			} else if (e.key === 'x' || e.key === 'X') {
+				void flag('reject')
+			}
+		}
+		window.addEventListener('keydown', onKey)
+		return () => window.removeEventListener('keydown', onKey)
+	}, [activeItem])
 
 	function assignSet(uuid: string | null, multi: boolean) {
 		mutate((draft) => {
@@ -895,19 +874,6 @@ function App() {
 		try {
 			await invoke('flag_assets', { ids: [activeAsset], flag: value })
 			setActiveItem((prev) => (prev ? { ...prev, flag: value } : prev))
-			setBump((v) => v + 1)
-		} catch (e) {
-			setError(String(e))
-		}
-	}
-
-	async function addTag() {
-		const name = tagInput.trim()
-		if (!activeAsset || !name) return
-		setTagInput('')
-		try {
-			await invoke('tag_assets_add', { ids: [activeAsset], tag: name })
-			await refreshSets()
 			setBump((v) => v + 1)
 		} catch (e) {
 			setError(String(e))
@@ -1327,7 +1293,6 @@ function App() {
 							<div key={area.id} style={style} className="area-wrap">
 								<PaneShell
 									area={area}
-									title="Asset sets"
 									focused={focusId === area.id}
 									onFocus={() => setFocusId(area.id)}
 									onHeaderDrag={(e) => startHeaderDrag(area.id, e)}
@@ -1345,56 +1310,6 @@ function App() {
 									}
 								>
 									<div className="sets">
-										<div className="selected-asset">
-											{!activeItem && (
-												<div className="mute">
-													Select an asset in a grid to rate, flag or tag it.
-												</div>
-											)}
-											{activeItem && (
-												<>
-													<div className="mute">
-														{baseName(activeItem.path)}
-													</div>
-													<div className="chips">
-														{[0, 1, 2, 3, 4, 5].map((n) => (
-															<button
-																key={n}
-																type="button"
-																className={`chip ${activeItem.rating === n ? 'on' : ''}`}
-																onClick={() => rate(n)}
-															>
-																{n}
-															</button>
-														))}
-													</div>
-													<div className="chips">
-														{[
-															['pick', 'Pick'],
-															['reject', 'Reject'],
-															['none', 'Clear'],
-														].map(([value, label]) => (
-															<button
-																key={value}
-																type="button"
-																className={`chip ${activeItem.flag === value ? 'on' : ''}`}
-																onClick={() => flag(value)}
-															>
-																{label}
-															</button>
-														))}
-													</div>
-													<input
-														value={tagInput}
-														onChange={(e) => setTagInput(e.target.value)}
-														onKeyDown={(e) => {
-															if (e.key === 'Enter') addTag()
-														}}
-														placeholder="Add tag + Enter"
-													/>
-												</>
-											)}
-										</div>
 										<button
 											type="button"
 											className={`set ${!grid?.state.set ? 'on' : ''}`}
@@ -1496,12 +1411,10 @@ function App() {
 						)
 					}
 					if (area.view !== GRID) {
-						const title = VIEWS.find(([v]) => v === area.view)?.[1] ?? area.view
 						return (
 							<div key={area.id} style={style} className="area-wrap">
 								<PaneShell
 									area={area}
-									title={title}
 									focused={focusId === area.id}
 									onFocus={() => setFocusId(area.id)}
 									onHeaderDrag={(e) => startHeaderDrag(area.id, e)}
@@ -1522,11 +1435,6 @@ function App() {
 										<FilterPane
 											minRating={minRating}
 											setMinRating={setMinRating}
-											flagFilter={flagFilter}
-											setFlagFilter={setFlagFilter}
-											tagFilter={tagFilter}
-											setTagFilter={setTagFilter}
-											tags={tags}
 										/>
 									)}
 									{area.view === PREVIEW && <PreviewPane item={activeItem} />}
@@ -1561,7 +1469,6 @@ function App() {
 								bump={bump}
 								activeAsset={activeAsset}
 								focused={focusId === area.id}
-								count={sets.reduce((sum, s) => sum + s.count, 0)}
 								onPickSet={(uuid) => {
 									mutate((draft) => {
 										const a = draft.areas.find((x) => x.id === area.id)
@@ -1589,6 +1496,14 @@ function App() {
 										if (a) a.view = view
 									})
 								}
+								onEditSummary={(s) => {
+									setEditing({
+										kind: 'summary',
+										uuid: s.uuid,
+										value: s.summary,
+									})
+									requestAnimationFrame(() => summaryRef.current?.focus())
+								}}
 							/>
 							{['tl', 'bl', 'br'].map((pos) => (
 								<button
