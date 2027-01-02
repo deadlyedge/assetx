@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import './App.css'
+import { ActivityLog } from './components/ActivityLog'
 import { GridArea } from './components/GridArea'
 import {
 	FilterPane,
@@ -14,6 +15,7 @@ import { SetsPane } from './components/SetsPane'
 import { Titlebar } from './components/Titlebar'
 import { type Hint, useGestures } from './hooks/useGestures'
 import { useLibrary } from './hooks/useLibrary'
+import { useLogs } from './hooks/useLogs'
 import { useWorkspace } from './hooks/useWorkspace'
 import { api } from './lib/api'
 import { splitLines } from './lib/geometry'
@@ -29,6 +31,7 @@ function App() {
 	const [editing, setEditing] = useState<Editing | null>(null)
 	const [delUuid, setDelUuid] = useState<string | null>(null)
 	const [hint, setHint] = useState<Hint | null>(null)
+	const [logsOpen, setLogsOpen] = useState(false)
 	const searchRef = useRef<HTMLInputElement | null>(null)
 	const renameRef = useRef<HTMLInputElement | null>(null)
 	const summaryRef = useRef<HTMLTextAreaElement | null>(null)
@@ -42,6 +45,8 @@ function App() {
 		if (flashTimer.current) window.clearTimeout(flashTimer.current)
 		flashTimer.current = window.setTimeout(() => setToast(''), 2000)
 	}, [])
+
+	const { logs, log } = useLogs()
 
 	const {
 		ws,
@@ -57,7 +62,7 @@ function App() {
 		dockInto,
 		joinInto,
 		applyPreset,
-	} = useWorkspace({ flash, onError })
+	} = useWorkspace({ flash, onError, log })
 
 	const {
 		sets,
@@ -72,7 +77,7 @@ function App() {
 		editSummary,
 		renameSet,
 		removeSet: dropSet,
-	} = useLibrary({ onError })
+	} = useLibrary({ onError, log })
 
 	const ast = useMemo(() => {
 		const parts: Record<string, unknown>[] = []
@@ -125,6 +130,37 @@ function App() {
 		return () => window.removeEventListener('keydown', onKey)
 	}, [activeItem])
 
+	// Interim "sync": there is no file watcher yet, so after every change the
+	// library folders are rescanned and `.assetx.jsonl` is written back.
+	const setsRef = useRef(sets)
+	setsRef.current = sets
+	const syncTimer = useRef<number | null>(null)
+	// biome-ignore lint/correctness/useExhaustiveDependencies: one sync per change bump.
+	useEffect(() => {
+		if (bump === 0) return
+		if (syncTimer.current) window.clearTimeout(syncTimer.current)
+		syncTimer.current = window.setTimeout(() => {
+			void (async () => {
+				try {
+					let changed = 0
+					for (const s of setsRef.current) {
+						const r = await api.scanLibrary(s.path)
+						changed += r.added + r.moved + r.edited
+					}
+					const r = await api.exportLibrary()
+					setSummary(`Synced · ${r.folders} folders · ${r.assets} assets`)
+					log(`sync: wrote ${r.folders} folders, ${r.assets} assets`)
+					if (changed > 0) {
+						await refreshSets()
+						bumpGrids()
+					}
+				} catch (e) {
+					onError(e)
+				}
+			})()
+		}, 600)
+	}, [bump])
+
 	/** Adds a folder to the library: scanning it registers the folder as an asset set. */
 	async function addFolder(path: string) {
 		setError('')
@@ -132,6 +168,9 @@ function App() {
 			const s = await api.scanLibrary(path)
 			setSummary(
 				`Seen ${s.files_seen} · added ${s.added} · moved ${s.moved} · edited ${s.edited} · thumbs ${s.thumbs_generated}`,
+			)
+			log(
+				`scan ${path} → seen ${s.files_seen}, added ${s.added}, moved ${s.moved}, edited ${s.edited}`,
 			)
 			await refreshSets()
 			bumpGrids()
@@ -149,15 +188,6 @@ function App() {
 		else await renameSet(uuid, value)
 	}
 
-	async function exportJsonl() {
-		try {
-			const r = await api.exportLibrary()
-			flash(`Exported ${r.folders} folders, ${r.assets} assets`)
-		} catch (e) {
-			onError(e)
-		}
-	}
-
 	/** Refresh index: rescan every registered asset set folder. */
 	async function refreshIndex() {
 		setError('')
@@ -171,6 +201,9 @@ function App() {
 			}
 			setSummary(
 				`Rescanned ${sets.length} folders · seen ${seen} · added ${added}`,
+			)
+			log(
+				`refresh index → ${sets.length} folders, seen ${seen}, added ${added}`,
 			)
 			await refreshSets()
 			bumpGrids()
@@ -221,7 +254,7 @@ function App() {
 				preset={ws.preset}
 				onPreset={applyPreset}
 				onRefresh={refreshIndex}
-				onExport={exportJsonl}
+				onToggleLogs={() => setLogsOpen(true)}
 				text={text}
 				onText={setText}
 				searchRef={searchRef}
@@ -453,6 +486,9 @@ function App() {
 						</div>
 					</div>
 				</div>
+			)}
+			{logsOpen && (
+				<ActivityLog logs={logs} onClose={() => setLogsOpen(false)} />
 			)}
 			{toast && <div className="toast">{toast}</div>}
 		</main>

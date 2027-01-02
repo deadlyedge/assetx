@@ -12,11 +12,13 @@ import { closeInDraft, openCount, splitInDraft } from '../lib/workspace-ops'
 type Options = {
 	flash: (message: string) => void
 	onError: (e: unknown) => void
+	/** Appends one line to the tasks & history log. */
+	log: (text: string) => void
 }
 
 export type Zone = 'l' | 'r' | 't' | 'b' | 'c'
 
-export function useWorkspace({ flash, onError }: Options) {
+export function useWorkspace({ flash, onError, log }: Options) {
 	const [ws, setWs] = useState<Workspace | null>(null)
 	const [focusId, setFocusId] = useState<string | null>(null)
 	const [maxId, setMaxId] = useState<string | null>(null)
@@ -247,6 +249,7 @@ export function useWorkspace({ flash, onError }: Options) {
 				draft.preset = p.preset
 				draft.areas = p.areas
 			})
+			log(`workspace preset → ${name}`)
 			setMaxId(null)
 		} catch (e) {
 			onError(e)

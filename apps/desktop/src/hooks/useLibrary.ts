@@ -3,9 +3,16 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../lib/api'
+import { baseName } from '../lib/paths'
 import type { GridItem, SetInfo } from '../lib/types'
 
-export function useLibrary({ onError }: { onError: (e: unknown) => void }) {
+type Options = {
+	onError: (e: unknown) => void
+	/** Appends one line to the tasks & history log. */
+	log: (text: string) => void
+}
+
+export function useLibrary({ onError, log }: Options) {
 	const [sets, setSets] = useState<SetInfo[]>([])
 	const [activeItem, setActiveItem] = useState<GridItem | null>(null)
 	const [bump, setBump] = useState(0)
@@ -26,10 +33,11 @@ export function useLibrary({ onError }: { onError: (e: unknown) => void }) {
 	const bumpGrids = useCallback(() => setBump((v) => v + 1), [])
 
 	async function rate(value: number) {
-		if (!activeAsset) return
+		if (!activeAsset || !activeItem) return
 		try {
 			await api.rateAssets([activeAsset], value)
 			setActiveItem((prev) => (prev ? { ...prev, rating: value } : prev))
+			log(`rate ${baseName(activeItem.path)} → ${value}★`)
 			bumpGrids()
 		} catch (e) {
 			onError(e)
@@ -37,10 +45,11 @@ export function useLibrary({ onError }: { onError: (e: unknown) => void }) {
 	}
 
 	async function flag(value: string) {
-		if (!activeAsset) return
+		if (!activeAsset || !activeItem) return
 		try {
 			await api.flagAssets([activeAsset], value)
 			setActiveItem((prev) => (prev ? { ...prev, flag: value } : prev))
+			log(`flag ${baseName(activeItem.path)} → ${value}`)
 			bumpGrids()
 		} catch (e) {
 			onError(e)
@@ -50,6 +59,7 @@ export function useLibrary({ onError }: { onError: (e: unknown) => void }) {
 	async function editSummary(uuid: string, value: string) {
 		try {
 			await api.editSummary(uuid, value)
+			log(`summary updated (${value.length} chars)`)
 			await refreshSets()
 			bumpGrids()
 		} catch (e) {
@@ -59,7 +69,8 @@ export function useLibrary({ onError }: { onError: (e: unknown) => void }) {
 
 	async function renameSet(uuid: string, value: string) {
 		try {
-			await api.renameSet(uuid, value)
+			const path = await api.renameSet(uuid, value)
+			log(`rename asset set → ${value} (${path})`)
 			await refreshSets()
 			bumpGrids()
 		} catch (e) {
@@ -68,8 +79,10 @@ export function useLibrary({ onError }: { onError: (e: unknown) => void }) {
 	}
 
 	async function removeSet(uuid: string) {
+		const name = sets.find((s) => s.uuid === uuid)?.name ?? uuid
 		try {
 			await api.removeSet(uuid)
+			log(`remove asset set from library: ${name}`)
 			await refreshSets()
 			bumpGrids()
 		} catch (e) {

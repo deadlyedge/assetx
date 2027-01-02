@@ -8,7 +8,7 @@ type TitlebarProps = {
 	onPreset: (name: string) => void
 	/** Rescan every asset set folder (whitepaper 10.1 "refresh index"). */
 	onRefresh: () => void
-	onExport: () => void
+	onToggleLogs: () => void
 	text: string
 	onText: (value: string) => void
 	searchRef: React.RefObject<HTMLInputElement | null>
@@ -25,7 +25,7 @@ export function Titlebar({
 	preset,
 	onPreset,
 	onRefresh,
-	onExport,
+	onToggleLogs,
 	text,
 	onText,
 	searchRef,
@@ -86,13 +86,6 @@ export function Titlebar({
 							>
 								Refresh index
 							</button>
-							<button
-								type="button"
-								role="menuitem"
-								onClick={() => run(onExport)}
-							>
-								Export .assetx.jsonl
-							</button>
 							<div className="menu-sep" />
 							<div className="menu-title">Workspace</div>
 							<button
@@ -139,9 +132,6 @@ export function Titlebar({
 					<option value="ver">Version</option>
 					<option value="mine">My layout</option>
 				</select>
-				<button type="button" onClick={onExport} title="Export .assetx.jsonl">
-					Export
-				</button>
 			</div>
 			<div className="bar-mid">
 				<label className="search">
@@ -157,7 +147,7 @@ export function Titlebar({
 			<div className="bar-right">
 				{summary && <span className="summary">{summary}</span>}
 				<span className="spacer" />
-				<button type="button" title="Tasks & history" disabled>
+				<button type="button" title="Tasks & history" onClick={onToggleLogs}>
 					<Icon d={ICONS.clock} />
 				</button>
 				<button
