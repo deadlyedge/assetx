@@ -461,3 +461,90 @@ textarea:focus {
 	font-size: 12px;
 	z-index: 11;
 }
+
+.spacer {
+	flex: 1;
+}
+
+.mute {
+	color: var(--mute);
+	font-size: 12px;
+}
+
+.filter-group {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	margin: 6px 4px 10px;
+}
+
+.chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+}
+
+.chip {
+	height: 22px;
+	font-size: 11px;
+	background: var(--head);
+	border: 1px solid var(--line);
+	border-radius: 999px;
+	padding: 0 8px;
+}
+
+.chip.on {
+	border-color: var(--acc);
+	color: var(--acc);
+}
+
+.preview-pane {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	height: 100%;
+	gap: 6px;
+	padding: 8px;
+}
+
+.preview-pane img {
+	max-width: 100%;
+	max-height: calc(100% - 26px);
+	object-fit: contain;
+	border-radius: 6px;
+}
+
+.preview-ph {
+	width: 80%;
+	height: 80%;
+	border-radius: 6px;
+	background: var(--head);
+}
+
+.preview-name {
+	font-size: 12px;
+	color: var(--mute);
+	text-align: center;
+	word-break: break-all;
+}
+
+.meta-rows {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 8px 4px;
+}
+
+.meta-row {
+	display: grid;
+	grid-template-columns: 84px 1fr;
+	gap: 6px;
+	font-size: 12px;
+}
+
+.meta-row span:last-child {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}

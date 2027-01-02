@@ -12,6 +12,17 @@ use serde_json::{json, Value};
 pub const VERSION: u32 = 1;
 pub const MIN_SIZE: i64 = 120;
 
+/// Views the workspace knows how to render.
+pub const VIEWS: [&str; 7] = [
+    "core.grid",
+    "core.sets",
+    "core.filter",
+    "core.preview",
+    "core.meta",
+    "core.similar",
+    "core.rel",
+];
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Area {
     pub id: String,
@@ -35,58 +46,56 @@ pub struct Workspace {
     pub areas: Vec<Area>,
 }
 
-/// Browse preset: asset sets on the left, one grid on the right.
+fn area(id: &str, view: &str, x: i64, y: i64, w: i64, h: i64, state: Value) -> Area {
+    Area {
+        id: id.to_string(),
+        view: view.to_string(),
+        x,
+        y,
+        w,
+        h,
+        state,
+    }
+}
+
+/// Browse preset, same rectangles as the layout prototype:
+/// asset sets tree + filter on the left, grid in the middle, preview + meta on the right.
 pub fn browse() -> Workspace {
     Workspace {
         ver: VERSION,
         preset: "browse".to_string(),
         areas: vec![
-            Area {
-                id: "sets".to_string(),
-                view: "core.sets".to_string(),
-                x: 0,
-                y: 0,
-                w: 200,
-                h: 1000,
-                state: json!({}),
-            },
-            Area {
-                id: "grid".to_string(),
-                view: "core.grid".to_string(),
-                x: 200,
-                y: 0,
-                w: 800,
-                h: 1000,
-                state: json!({"set": null, "mode": "waterfall"}),
-            },
+            area("sets", "core.sets", 0, 0, 190, 700, json!({})),
+            area("filter", "core.filter", 0, 700, 190, 300, json!({})),
+            area("grid", "core.grid", 190, 0, 590, 1000, json!({"set": null, "mode": "waterfall"})),
+            area("preview", "core.preview", 780, 0, 220, 550, json!({})),
+            area("meta", "core.meta", 780, 550, 220, 450, json!({})),
         ],
     }
 }
 
-/// Cull preset: two grids side by side for comparing asset sets.
+/// Cull preset: big preview + meta on top, one wide grid below.
 pub fn cull() -> Workspace {
     Workspace {
         ver: VERSION,
         preset: "cull".to_string(),
         areas: vec![
-            Area {
-                id: "left".to_string(),
-                view: "core.grid".to_string(),
-                x: 0,
-                y: 0,
-                w: 500,
-                h: 1000,
-                state: json!({"set": null, "mode": "square"}),
-            },
-            Area {
-                id: "right".to_string(),
-                view: "core.grid".to_string(),
-                x: 500,
-                y: 0,
-                w: 500,
-                h: 1000,
-                state: json!({"set": null, "mode": "waterfall"}),
-            },
+            area("preview", "core.preview", 0, 0, 700, 720, json!({})),
+            area("meta", "core.meta", 700, 0, 300, 720, json!({})),
+            area("grid", "core.grid", 0, 720, 1000, 280, json!({"set": null, "mode": "square"})),
+        ],
+    }
+}
+
+/// Version preset: grid on the left, similarity and relations on the right.
+pub fn version() -> Workspace {
+    Workspace {
+        ver: VERSION,
+        preset: "ver".to_string(),
+        areas: vec![
+            area("grid", "core.grid", 0, 0, 420, 1000, json!({"set": null, "mode": "square"})),
+            area("similar", "core.similar", 420, 0, 580, 500, json!({})),
+            area("rel", "core.rel", 420, 500, 580, 500, json!({})),
         ],
     }
 }
@@ -95,6 +104,7 @@ pub fn cull() -> Workspace {
 pub fn preset(name: &str) -> Workspace {
     match name {
         "cull" => cull(),
+        "ver" => version(),
         _ => browse(),
     }
 }
@@ -113,7 +123,7 @@ fn clamp_area(area: &mut Area) {
 /// Keep a layout usable: non-empty, sane rectangles, at least one grid.
 pub fn normalize(mut ws: Workspace) -> Workspace {
     ws.ver = VERSION;
-    ws.areas.retain(|a| matches!(a.view.as_str(), "core.grid" | "core.sets"));
+    ws.areas.retain(|a| VIEWS.contains(&a.view.as_str()));
     if ws.areas.is_empty() || !ws.areas.iter().any(|a| a.view == "core.grid") {
         return browse();
     }

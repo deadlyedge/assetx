@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core'
+import { getCurrentWindow } from '@tauri-apps/api/window'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import './App.css'
 
@@ -41,6 +42,21 @@ const GAP = 8
 const OVERSCAN = 600
 const GRID = 'core.grid'
 const SETS = 'core.sets'
+const FILTER = 'core.filter'
+const PREVIEW = 'core.preview'
+const META = 'core.meta'
+const SIMILAR = 'core.similar'
+const REL = 'core.rel'
+
+const VIEWS: [string, string][] = [
+	[GRID, 'Asset grid'],
+	[SETS, 'Asset sets'],
+	[FILTER, 'Filter'],
+	[PREVIEW, 'Preview'],
+	[META, 'Metadata'],
+	[SIMILAR, 'Similarity'],
+	[REL, 'Relations'],
+]
 
 function baseName(path: string) {
 	const parts = path.split(/[\\/]/)
@@ -146,7 +162,7 @@ function GridArea({
 	activeAsset: string | null
 	focused: boolean
 	onPickSet: (uuid: string | null) => void
-	onPickAsset: (id: string) => void
+	onPickAsset: (item: GridItem) => void
 	onToggleMode: () => void
 	onFocus: () => void
 	onClose: () => void
@@ -257,7 +273,7 @@ function GridArea({
 							key={`${box.item.id}:${box.item.path}`}
 							className={`tile ${box.item.id === activeAsset ? 'selected' : ''}`}
 							style={{ left: box.x, top: box.y, width: box.w, height: box.h }}
-							onPointerDown={() => onPickAsset(box.item.id)}
+							onPointerDown={() => onPickAsset(box.item)}
 						>
 							{box.item.thumb ? (
 								<img
@@ -281,6 +297,184 @@ function GridArea({
 	)
 }
 
+type PaneShellProps = {
+	area: Area
+	title: string
+	focused: boolean
+	onFocus: () => void
+	onHeaderDrag: (e: React.PointerEvent) => void
+	onPickView: (view: string) => void
+	onClose: () => void
+	onToggleMax: () => void
+	children: React.ReactNode
+}
+
+function PaneShell({
+	area,
+	title,
+	focused,
+	onFocus,
+	onHeaderDrag,
+	onPickView,
+	onClose,
+	onToggleMax,
+	children,
+}: PaneShellProps) {
+	return (
+		<div className={`area ${focused ? 'focus' : ''}`} onPointerDown={onFocus}>
+			<div className="area-head" onPointerDown={onHeaderDrag}>
+				<select
+					aria-label="View"
+					value={area.view}
+					onChange={(e) => onPickView(e.target.value)}
+				>
+					{VIEWS.map(([value, label]) => (
+						<option key={value} value={value}>
+							{label}
+						</option>
+					))}
+				</select>
+				<span className="count">{title}</span>
+				<button
+					type="button"
+					title="Maximize (Ctrl+Space)"
+					onClick={onToggleMax}
+				>
+					⤢
+				</button>
+				<button type="button" title="Close" onClick={onClose}>
+					×
+				</button>
+			</div>
+			<div className="area-scroll">{children}</div>
+		</div>
+	)
+}
+
+function FilterPane({
+	minRating,
+	setMinRating,
+	flagFilter,
+	setFlagFilter,
+	tagFilter,
+	setTagFilter,
+	tags,
+	children,
+}: {
+	minRating: number
+	setMinRating: (n: number) => void
+	flagFilter: string
+	setFlagFilter: (v: string) => void
+	tagFilter: string
+	setTagFilter: (v: string) => void
+	tags: { name: string; count: number }[]
+	children?: React.ReactNode
+}) {
+	return (
+		<>
+			<div className="filter-group">
+				<span className="mute">Minimum rating</span>
+				<div className="chips">
+					{[0, 1, 2, 3, 4, 5].map((n) => (
+						<button
+							key={n}
+							type="button"
+							className={`chip ${minRating === n ? 'on' : ''}`}
+							onClick={() => setMinRating(n)}
+						>
+							{n === 0 ? 'Any' : `${n}★`}
+						</button>
+					))}
+				</div>
+			</div>
+			<div className="filter-group">
+				<span className="mute">Flag</span>
+				<div className="chips">
+					{[
+						['', 'Any'],
+						['pick', 'Pick'],
+						['reject', 'Reject'],
+						['none', 'None'],
+					].map(([value, label]) => (
+						<button
+							key={value}
+							type="button"
+							className={`chip ${flagFilter === value ? 'on' : ''}`}
+							onClick={() => setFlagFilter(value)}
+						>
+							{label}
+						</button>
+					))}
+				</div>
+			</div>
+			<div className="filter-group">
+				<span className="mute">Tag</span>
+				<div className="chips">
+					<button
+						type="button"
+						className={`chip ${tagFilter === '' ? 'on' : ''}`}
+						onClick={() => setTagFilter('')}
+					>
+						Any
+					</button>
+					{tags.map((t) => (
+						<button
+							key={t.name}
+							type="button"
+							className={`chip ${tagFilter === t.name ? 'on' : ''}`}
+							onClick={() => setTagFilter(t.name)}
+						>
+							{t.name} {t.count}
+						</button>
+					))}
+				</div>
+			</div>
+			{children}
+		</>
+	)
+}
+
+function PreviewPane({ item }: { item: GridItem | null }) {
+	if (!item) return <p className="mute">Select an asset to preview it.</p>
+	return (
+		<div className="preview-pane">
+			{item.thumb ? (
+				<img src={item.thumb} alt="" />
+			) : (
+				<div className="preview-ph" />
+			)}
+			<div className="preview-name">{baseName(item.path)}</div>
+		</div>
+	)
+}
+
+function MetaPane({ item, sets }: { item: GridItem | null; sets: SetInfo[] }) {
+	if (!item) return <p className="mute">No asset selected.</p>
+	const set = sets.find((s) =>
+		item.path.replace(/\\/g, '/').startsWith(`${s.path.replace(/\\/g, '/')}/`),
+	)
+	const rows: [string, string][] = [
+		['FileName', baseName(item.path)],
+		['Kind', item.kind ?? 'file'],
+		['Size', `${item.width ?? '?'} × ${item.height ?? '?'}`],
+		['Rating', '★'.repeat(item.rating) + '☆'.repeat(5 - item.rating)],
+		['Flag', item.flag],
+		['Asset set', set ? set.name : '—'],
+		['Hash', item.hash.slice(0, 19) + '…'],
+		['Path', item.path],
+	]
+	return (
+		<div className="meta-rows">
+			{rows.map(([k, v]) => (
+				<div key={k} className="meta-row">
+					<span className="mute">{k}</span>
+					<span title={v}>{v}</span>
+				</div>
+			))}
+		</div>
+	)
+}
+
 function App() {
 	const [ws, setWs] = useState<Workspace | null>(null)
 	const [sets, setSets] = useState<SetInfo[]>([])
@@ -289,7 +483,8 @@ function App() {
 	const [error, setError] = useState('')
 	const [toast, setToast] = useState('')
 	const [bump, setBump] = useState(0)
-	const [activeAsset, setActiveAsset] = useState<string | null>(null)
+	const [activeItem, setActiveItem] = useState<GridItem | null>(null)
+	const activeAsset = activeItem?.id ?? null
 	const [focusId, setFocusId] = useState<string | null>(null)
 	const [maxId, setMaxId] = useState<string | null>(null)
 	const [hint, setHint] = useState<{
@@ -490,6 +685,10 @@ function App() {
 	}
 
 	function applyPreset(name: string) {
+		if (name === 'browse' || name === 'cull' || name === 'ver') {
+			pickPreset(name)
+			return
+		}
 		if (name === 'browse' || name === 'cull') {
 			invoke<Workspace>('load_workspace')
 				.catch(() => null)
@@ -554,6 +753,29 @@ function App() {
 					})
 					setMaxId(null)
 				})
+		}
+	}
+
+	async function pickPreset(name: string) {
+		try {
+			const p = await invoke<Workspace>('preset_workspace', { name })
+			mutate((draft) => {
+				const current = draft.areas
+					.filter((a) => a.view === GRID)
+					.map((a) => a.state.set ?? null)
+				let i = 0
+				for (const a of p.areas) {
+					if (a.view === GRID) {
+						a.state = { ...a.state, set: current[i] ?? null }
+						i += 1
+					}
+				}
+				draft.preset = p.preset
+				draft.areas = p.areas
+			})
+			setMaxId(null)
+		} catch (e) {
+			setError(String(e))
 		}
 	}
 
@@ -945,7 +1167,7 @@ function App() {
 
 	return (
 		<main className="app">
-			<header className="bar">
+			<header className="bar" data-tauri-drag-region>
 				<div className="bar-left">
 					<span className="logo" />
 					<select
@@ -955,6 +1177,7 @@ function App() {
 					>
 						<option value="browse">Browse</option>
 						<option value="cull">Cull</option>
+						<option value="ver">Version</option>
 						<option value="mine">My layout</option>
 					</select>
 					<div className="scan">
@@ -1021,6 +1244,28 @@ function App() {
 							</option>
 						))}
 					</select>
+					<span className="spacer" />
+					<button
+						type="button"
+						title="Minimize"
+						onClick={() => getCurrentWindow().minimize()}
+					>
+						—
+					</button>
+					<button
+						type="button"
+						title="Maximize"
+						onClick={() => getCurrentWindow().toggleMaximize()}
+					>
+						▢
+					</button>
+					<button
+						type="button"
+						title="Close"
+						onClick={() => getCurrentWindow().close()}
+					>
+						×
+					</button>
 				</div>
 			</header>
 			{error && <p className="error">{error}</p>}
@@ -1136,6 +1381,52 @@ function App() {
 							</div>
 						)
 					}
+					if (area.view !== GRID) {
+						const title = VIEWS.find(([v]) => v === area.view)?.[1] ?? area.view
+						return (
+							<div key={area.id} style={style} className="area-wrap">
+								<PaneShell
+									area={area}
+									title={title}
+									focused={focusId === area.id}
+									onFocus={() => setFocusId(area.id)}
+									onHeaderDrag={(e) => startHeaderDrag(area.id, e)}
+									onPickView={(view) =>
+										mutate((draft) => {
+											const a = draft.areas.find((x) => x.id === area.id)
+											if (a) a.view = view
+										})
+									}
+									onClose={() => closeArea(area.id)}
+									onToggleMax={() =>
+										setMaxId(maxId === area.id ? null : area.id)
+									}
+								>
+									{area.view === FILTER && (
+										<FilterPane
+											minRating={minRating}
+											setMinRating={setMinRating}
+											flagFilter={flagFilter}
+											setFlagFilter={setFlagFilter}
+											tagFilter={tagFilter}
+											setTagFilter={setTagFilter}
+											tags={tags}
+										/>
+									)}
+									{area.view === PREVIEW && <PreviewPane item={activeItem} />}
+									{area.view === META && (
+										<MetaPane item={activeItem} sets={sets} />
+									)}
+									{area.view === SIMILAR && (
+										<p className="mute">Similarity groups arrive in M4.</p>
+									)}
+									{area.view === REL && (
+										<p className="mute">Version relations arrive in M4.</p>
+									)}
+								</PaneShell>
+							</div>
+						)
+					}
 					return (
 						<div key={area.id} style={style} className="area-wrap">
 							<GridArea
@@ -1152,7 +1443,7 @@ function App() {
 										if (a) a.state.set = uuid
 									})
 								}}
-								onPickAsset={setActiveAsset}
+								onPickAsset={setActiveItem}
 								onToggleMode={() => {
 									mutate((draft) => {
 										const a = draft.areas.find((x) => x.id === area.id)

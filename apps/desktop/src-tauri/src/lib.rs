@@ -200,6 +200,12 @@ fn export_library() -> Result<ExportDto, String> {
     })
 }
 
+/// Built-in workspace presets (browse / cull / ver).
+#[tauri::command]
+fn preset_workspace(name: String) -> Workspace {
+    workspace::preset(&name)
+}
+
 /// Saved workspace layout (local settings, see whitepaper 10.6).
 #[tauri::command]
 fn load_workspace() -> Workspace {
@@ -260,6 +266,7 @@ pub fn run() {
             list_tags,
             load_workspace,
             save_workspace,
+            preset_workspace,
             export_library
         ])
         .run(tauri::generate_context!())

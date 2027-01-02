@@ -8,7 +8,8 @@ fn round_trip_keeps_layout_and_selected_sets() {
     let tmp = tempfile::tempdir().unwrap();
     let mut ws = workspace::browse();
     ws.preset = "mine".to_string();
-    ws.areas[1].state = serde_json::json!({"set": "01J9-uuid", "mode": "square"});
+    // areas[2] is the grid in the browse preset (sets, filter, grid, preview, meta)
+    ws.areas[2].state = serde_json::json!({"set": "01J9-uuid", "mode": "square"});
     ws.areas.push(workspace::Area {
         id: "grid2".to_string(),
         view: "core.grid".to_string(),
@@ -22,8 +23,8 @@ fn round_trip_keeps_layout_and_selected_sets() {
     workspace::save(tmp.path(), &ws).unwrap();
     let loaded = workspace::load(tmp.path());
     assert_eq!(loaded, workspace::normalize(ws));
-    assert_eq!(loaded.areas.len(), 3);
-    assert_eq!(loaded.areas[1].state["set"], "01J9-uuid");
+    assert_eq!(loaded.areas.len(), 6);
+    assert_eq!(loaded.areas[2].state["set"], "01J9-uuid");
     assert_eq!(loaded.preset, "mine");
 }
 
