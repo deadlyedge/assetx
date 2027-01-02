@@ -5,7 +5,7 @@ use std::process::ExitCode;
 
 use assetx_core::{db, list_assets, scan_root_in};
 
-const USAGE: &str = "usage: assetx-core [--db <path>] [--data <dir>] scan <dir> | ls";
+const USAGE: &str = "usage: assetx-core [--db <path>] [--data <dir>] scan <dir> | ls | export";
 
 fn main() -> ExitCode {
     match run() {
@@ -46,6 +46,13 @@ fn run() -> Result<(), String> {
                 .map_err(|e| e.to_string())?;
             println!("db: {}", db_path.display());
             println!("{}", serde_line(&report));
+        }
+        "export" => {
+            let report = assetx_core::export::export_all(&mut conn).map_err(|e| e.to_string())?;
+            println!(
+                "exported {} folders, {} assets to .assetx.jsonl",
+                report.folders, report.assets
+            );
         }
         "ls" => {
             let rows = list_assets(&conn).map_err(|e| e.to_string())?;

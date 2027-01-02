@@ -582,6 +582,17 @@ function App() {
 		}
 	}
 
+	async function exportJsonl() {
+		try {
+			const r = await invoke<{ folders: number; assets: number }>(
+				'export_library',
+			)
+			flash(`Exported ${r.folders} folders, ${r.assets} assets`)
+		} catch (e) {
+			setError(String(e))
+		}
+	}
+
 	async function rate(value: number) {
 		if (!activeAsset) return
 		try {
@@ -914,6 +925,9 @@ function App() {
 						Scan
 					</button>
 				</div>
+				<button type="button" onClick={exportJsonl}>
+					Export .assetx.jsonl
+				</button>
 				<input
 					ref={searchRef}
 					value={text}

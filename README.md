@@ -13,7 +13,8 @@ Design docs live in [`docs/whitepaper/`](docs/whitepaper/) (currently v0.6, writ
 - **P3 done**: asset sets are folders — registration, summaries, rename (renames the directory), two-set compare.
 - **P4 done**: query AST filters, full-text search (trigram FTS5, LIKE fallback under three characters), ratings, flags, tags, facet counts.
 - **P5 done**: workspace layout — per-mille rectangle areas, edge resize, corner drag to split or merge, header drag to dock (edge) or swap (centre), maximize (Ctrl+Space), close, Browse/Cull presets, layout and selected sets restored on restart.
-- **Next**: P6 `.assetx.jsonl` export.
+- **P6 done**: one-direction export to `.assetx.jsonl` — one compacted file per asset set (`folder` record first, then `asset` records), `rev` tracked on assets, atomic write; CLI `export` and an Export button in the app.
+- **Next**: wall-to-wall visuals and the P5 interaction copy from the layout prototype.
 
 ## Design ideas
 

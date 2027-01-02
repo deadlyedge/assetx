@@ -329,7 +329,7 @@ pub fn set_rating(conn: &Connection, ids: &[String], rating: i64) -> rusqlite::R
     let now = db::now_iso();
     for id in ids {
         conn.execute(
-            "UPDATE assets SET rating = ?1, updated_at = ?2 WHERE id = ?3",
+            "UPDATE assets SET rating = ?1, rev = rev + 1, updated_at = ?2 WHERE id = ?3",
             params![rating, now, id],
         )?;
     }
@@ -340,7 +340,7 @@ pub fn set_flag(conn: &Connection, ids: &[String], flag: &str) -> rusqlite::Resu
     let now = db::now_iso();
     for id in ids {
         conn.execute(
-            "UPDATE assets SET flag = ?1, updated_at = ?2 WHERE id = ?3",
+            "UPDATE assets SET flag = ?1, rev = rev + 1, updated_at = ?2 WHERE id = ?3",
             params![flag, now, id],
         )?;
     }
@@ -366,6 +366,10 @@ pub fn add_tag(conn: &Connection, ids: &[String], name: &str) -> rusqlite::Resul
         conn.execute(
             "INSERT OR IGNORE INTO asset_tags(asset_id, tag_id) VALUES (?1, ?2)",
             params![id, tag_id],
+        )?;
+        conn.execute(
+            "UPDATE assets SET rev = rev + 1, updated_at = ?1 WHERE id = ?2",
+            params![db::now_iso(), id],
         )?;
     }
     rebuild_fts(conn)?;

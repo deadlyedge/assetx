@@ -4,8 +4,11 @@
 //! P2: thumbnails, image dimensions, the grid read model.
 //! P3: asset sets (= folders), summaries, rename, per-set grid.
 //! P4: query AST, full-text search, rating / flag / tags, facets.
+//! P5: workspace layout persistence.
+//! P6: single-direction export to `.assetx.jsonl`.
 
 pub mod db;
+pub mod export;
 pub mod folders;
 pub mod grid;
 pub mod query;

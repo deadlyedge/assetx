@@ -183,6 +183,23 @@ fn rename_set(uuid: String, name: String) -> Result<String, String> {
     folders::rename_set(&mut conn, &uuid, &name).map_err(|e| e.to_string())
 }
 
+#[derive(Serialize)]
+struct ExportDto {
+    folders: usize,
+    assets: usize,
+}
+
+/// Export every asset set to its folder's `.assetx.jsonl` (one-direction, P6).
+#[tauri::command]
+fn export_library() -> Result<ExportDto, String> {
+    let mut conn = db::open(&db::default_db_path()).map_err(|e| e.to_string())?;
+    let report = assetx_core::export::export_all(&mut conn).map_err(|e| e.to_string())?;
+    Ok(ExportDto {
+        folders: report.folders,
+        assets: report.assets,
+    })
+}
+
 /// Saved workspace layout (local settings, see whitepaper 10.6).
 #[tauri::command]
 fn load_workspace() -> Workspace {
@@ -242,7 +259,8 @@ pub fn run() {
             tag_assets_add,
             list_tags,
             load_workspace,
-            save_workspace
+            save_workspace,
+            export_library
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

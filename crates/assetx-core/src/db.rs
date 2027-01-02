@@ -6,7 +6,7 @@
 use rusqlite::Connection;
 use std::path::{Path, PathBuf};
 
-pub const SCHEMA_VERSION: i64 = 3;
+pub const SCHEMA_VERSION: i64 = 4;
 
 const SCHEMA: &str = r#"
 CREATE TABLE IF NOT EXISTS assets (
@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS assets (
   rating INTEGER NOT NULL DEFAULT 0 CHECK(rating BETWEEN 0 AND 5),
   flag TEXT NOT NULL DEFAULT 'none' CHECK(flag IN ('none','pick','reject')),
   color_label TEXT,
+  rev INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
@@ -142,6 +143,10 @@ pub fn init(conn: &Connection) -> rusqlite::Result<()> {
     }
     if !has_column(conn, "assets", "height")? {
         conn.execute_batch("ALTER TABLE assets ADD COLUMN height INTEGER;")?;
+    }
+    // v3 -> v4: record revision, required by asset lines in the portable layer.
+    if !has_column(conn, "assets", "rev")? {
+        conn.execute_batch("ALTER TABLE assets ADD COLUMN rev INTEGER NOT NULL DEFAULT 0;")?;
     }
     conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     Ok(())
