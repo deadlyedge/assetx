@@ -57,28 +57,56 @@ export function useWorkspace({ flash, onError }: Options) {
 		})
 	}, [])
 
+	/**
+	 * Pick an asset set. Ctrl+click a second set: the grid pane splits itself and
+	 * shows the two sets side by side; Ctrl+click one of them again to collapse.
+	 */
 	function assignSet(uuid: string | null, multi: boolean) {
 		mutate((draft) => {
 			const grids = draft.areas.filter((a) => a.view === GRID)
 			if (!grids.length) return
-			const target = grids.find((a) => a.id === focusId) ?? grids[0]
-			if (uuid === null) {
-				target.state.set = null
+			const keep = grids.find((a) => a.id === focusId) ?? grids[0]
+			// Single selection: drop auto-created compare panes, every grid shows one set.
+			const single = (x: string | null) => {
+				for (const a of grids) {
+					if (a.id !== keep.id && a.state.auto) closeInDraft(draft, a.id)
+				}
+				for (const a of draft.areas) {
+					if (a.view === GRID) {
+						a.state.auto = false
+						a.state.set = x
+					}
+				}
+			}
+			if (!multi || uuid === null || keep.state.set === null) {
+				single(uuid)
 				return
 			}
-			if (!multi) {
-				target.state.set = uuid
+			const selected = draft.areas
+				.filter((a) => a.view === GRID)
+				.map((a) => a.state.set ?? null)
+			// Ctrl+clicking a set that is already shown collapses back to the other one.
+			if (selected.includes(uuid)) {
+				const distinct = new Set(selected.filter(Boolean))
+				if (distinct.size >= 2) {
+					single(selected.find((x) => x && x !== uuid) ?? null)
+				}
 				return
 			}
-			const other = grids.find((a) => a.id !== target.id)
+			const shown = new Set(selected.filter(Boolean))
+			if (shown.size >= 2) {
+				flash('Compare at most two asset sets at a time')
+				return
+			}
+			let other: Area | null = grids.find((a) => a.id !== keep.id) ?? null
 			if (!other) {
-				flash('Split a grid area first (drag its corner) to compare two sets')
-				return
-			}
-			if (target.state.set === uuid) {
-				target.state.set = other.state.set ?? null
-				other.state.set = uuid
-				return
+				other =
+					splitInDraft(draft, keep.id, 'v') ?? splitInDraft(draft, keep.id, 'h')
+				if (!other) {
+					flash('Grid pane is too small to split')
+					return
+				}
+				other.state.auto = true
 			}
 			other.state.set = uuid
 		})
@@ -97,7 +125,7 @@ export function useWorkspace({ flash, onError }: Options) {
 			const copy: Area = {
 				...src,
 				id: `a${openCount()}`,
-				state: { ...src.state },
+				state: { ...src.state, auto: false },
 			}
 			if (axis === 'v') {
 				copy.x = src.x + first

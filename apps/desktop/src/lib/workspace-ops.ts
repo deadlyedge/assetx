@@ -50,7 +50,7 @@ export function splitInDraft(
 	const first = Math.round(src[s] / 2)
 	const copy: Area = {
 		...src,
-		state: { ...src.state },
+		state: { ...src.state, auto: false },
 		id: `a${openCount()}`,
 	}
 	if (axis === 'v') {

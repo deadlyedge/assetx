@@ -19,7 +19,7 @@ export type Area = {
 	y: number
 	w: number
 	h: number
-	state: { set?: string | null; mode?: string }
+	state: { set?: string | null; mode?: string; auto?: boolean }
 }
 
 export type Workspace = { ver: number; preset: string; areas: Area[] }
