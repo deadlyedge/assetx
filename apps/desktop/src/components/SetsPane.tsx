@@ -141,13 +141,14 @@ export function SetsPane({
 			</button>
 			{adding && (
 				// biome-ignore lint/a11y/noStaticElementInteractions: clicking the backdrop closes the dialog.
-				<div className="overlay" onClick={() => setAdding(false)}>
-					<div
-						className="dialog"
-						role="dialog"
-						aria-label="Add folder"
-						onClick={(e) => e.stopPropagation()}
-					>
+				<div
+					className="overlay"
+					role="presentation"
+					onPointerDown={(e) => {
+						if (e.target === e.currentTarget) setAdding(false)
+					}}
+				>
+					<div className="dialog" role="dialog" aria-label="Add folder">
 						<h3>Add folder</h3>
 						<p className="mute">
 							Scanning a folder registers it as an asset set. Nothing is moved
