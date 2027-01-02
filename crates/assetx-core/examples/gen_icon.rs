@@ -1,7 +1,8 @@
-//! Generates the assetX application icon set (PNG, ICO, ICNS) from one vector
-//! description: an orange rounded square holding a white waterfall grid.
+//! Generates the assetX application icon set (PNG, ICO, ICNS) from one master
+//! PNG (by default the drawn artwork; pass `--source design/logo-ax.png`).
 //!
-//! Usage: `cargo run -p assetx-core --example gen_icon -- <icons dir>`
+//! Usage:
+//! `cargo run -p assetx-core --example gen_icon -- <icons dir> [--source <png>]`
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -92,12 +93,30 @@ fn write_icns(path: &Path, blobs: &[(&[u8; 4], Vec<u8>)]) {
 }
 
 fn main() {
-    let dir: PathBuf = std::env::args()
-        .nth(1)
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("apps/desktop/src-tauri/icons"));
+    let mut dir: Option<PathBuf> = None;
+    let mut source: Option<PathBuf> = None;
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        if arg == "--source" {
+            source = args.next().map(PathBuf::from);
+        } else {
+            dir = Some(PathBuf::from(arg));
+        }
+    }
+    let dir = dir.unwrap_or_else(|| PathBuf::from("apps/desktop/src-tauri/icons"));
     fs::create_dir_all(&dir).expect("create icons dir");
-    let master = master();
+    let master = match source {
+        Some(path) => {
+            let loaded = image::open(&path).expect("open master icon");
+            image::imageops::resize(
+                &loaded.to_rgba8(),
+                MASTER,
+                MASTER,
+                FilterType::Lanczos3,
+            )
+        }
+        None => master(),
+    };
 
     for (name, size) in [
         ("32x32.png", 32),

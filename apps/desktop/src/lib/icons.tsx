@@ -1,5 +1,7 @@
 // Stroke icons: path data taken from the layout prototype.
 
+import logoUrl from '../assets/logo-ax.png'
+
 export const ICONS = {
 	back: 'M10 3 5 8l5 5',
 	fwd: 'M6 3l5 5-5 5',
@@ -17,16 +19,9 @@ export const ICONS = {
 	menu: 'M3 4.5h10M3 8h10M3 11.5h10',
 }
 
-/** Application mark: the same artwork as the generated app icon. */
+/** Application mark for the topbar: `design/logo-ax.png` (same as the app icon). */
 export function AppLogo() {
-	return (
-		<svg className="logo" viewBox="0 0 32 32" aria-label="assetX">
-			<rect x="1" y="1" width="30" height="30" rx="7" fill="#f08a3c" />
-			<rect x="7" y="6" width="9" height="20" rx="2" fill="#fff" />
-			<rect x="17" y="6" width="8" height="9.5" rx="2" fill="#fff" />
-			<rect x="17" y="16.5" width="8" height="9.5" rx="2" fill="#fff" />
-		</svg>
-	)
+	return <img className="logo" src={logoUrl} alt="assetX" />
 }
 
 export function Icon({ d }: { d: string }) {

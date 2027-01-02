@@ -7,6 +7,7 @@
 - 核心：`crates/assetx-core`（独立 crate，不依赖 Tauri）；`cargo test -p assetx-core` 跑 P1 验收。
 - 手测：`cargo run -p assetx-core -- --db <db 路径> scan <目录>`，`ls` 列出位置。
 - 壳：`apps/desktop`（Tauri 2 + React + TS，bun）；`cd apps/desktop && bun run tauri dev`。
+- 图标：`design/logo-ax.png` 是源图。改图标后跑 `cargo run -p assetx-core --example gen_icon -- apps/desktop/src-tauri/icons --source design/logo-ax.png` 重生 `src-tauri/icons` 全套（PNG/ICO/ICNS），顶栏用 `src/assets/logo-ax.png`。
 - 术语见 `GLOSSARY.md`，已定决策见 `docs/adr/`。
 
 ## 约定
